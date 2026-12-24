@@ -57,12 +57,12 @@ the others. The release-candidate tier must measure each budget on the exact
 candidate artifacts. Workloads at the remaining supported limits (for example
 8 MiB of text and the 10,000 property-value table in every engine) need
 recorded runs before the `performance-and-size` gate passes. The
-[coverage map](archive/qualification/2026-12-23-supported-limit-coverage.json)
+[coverage map](archive/qualification/2026-12-24-supported-limit-coverage.json)
 lists each supported limit with its records per engine and the limits that
 still have none; `node scripts/check-supported-limit-coverage.mjs` checks it
 against the limit tables in SUPPORTED_LIMITS.md and
 SUPPORTED_HISTORY_LIMITS.md. It supersedes the
-[2026-12-21 map](archive/qualification/2026-12-21-supported-limit-coverage.json). See [Remaining supported limits by engine](#remaining-supported-limits-by-engine).
+[2026-12-23 map](archive/qualification/2026-12-23-supported-limit-coverage.json). See [Remaining supported limits by engine](#remaining-supported-limits-by-engine).
 
 The reference application had grown to 228,193 gzip bytes, over its 225,000
 budget. Language direction tables (#420) added 2,394 bytes and the shared
@@ -1538,6 +1538,74 @@ and other agents' builds shared the host. No budget applies to either one.
 
 [Undo capacity record](archive/qualification/2026-12-23-installed-undo-capacity-latency.json)
 [Shared Undo window record](archive/qualification/2026-12-23-installed-shared-undo-window.json)
+
+### Comment, version catalog and original journal limits
+
+Opt-in workloads time the remaining history limits at the limit and one
+past. Each run passes when it works at the limit, refuses one past it with
+the named error, changes nothing on refusal and reopens intact; timings are
+evidence only. The browser runs used an installed SDK built locally from
+this branch, Playwright Chromium 151.0.7922.34, Firefox 153.0 and WebKit
+26.5, on an Apple M1 Pro with macOS 26.6.2. Every run held the measurement
+lock; other agents' processes shared the host. Times are Chromium / Firefox /
+WebKit ranges over three runs.
+
+- **Comments and the local version catalog**
+  (`BREDITOR_EDITOR_ROLLOVER_REVIEW_LIMITS=1`,
+  [spec](../experiments/editor-browser-rollover/review-catalog-limits.spec.mjs)),
+  in a `SharedReviewPersistentSession`.
+  - 983 comments filled the review checkpoint to exactly 16,777,216 bytes.
+    One more comment was refused with `review resource limit: checkpoint
+    bytes` (`breditor_shared.history_limit`). A comment took p95
+    195–222 / 1,265–1,267 / 181 ms; reopen took 0.29–0.36 / 1.57–1.58 /
+    0.26 s.
+  - In Chromium and WebKit, one run each, 8,192 comments were admitted.
+    The next comment and an Undo of a comment were refused with `review
+    resource limit: events` (`breditor_shared.history_limit`). Each
+    comment's cost grows with the retained events: about 5 ms for the first
+    256 and 0.93–0.94 s p50 for the last 256, so each run took about
+    50 minutes. The Firefox run was stopped after 4 h 37 min with 5,632 events
+    admitted and no error, about 5 hours short of the limit. Firefox
+    has no record at 8,192 events.
+  - 32 named versions saved (p95 7–15 / 6 / 4–5 ms). The 33rd was refused
+    with `review_record_budget`.
+  - 30 versions of 1,059,303-byte packets filled the paired record to
+    32,927,645 bytes; the 31st was refused with `review_record_budget`
+    (save p95 454–501 / 403–411 / 280–286 ms; reopen 0.76–1.48 / 3.41–3.46 /
+    0.78–0.83 s). On that full record, comments saved until the 37th, whose
+    autosave was refused with `review_record_budget` and status `failed`;
+    the session reopened at its last saved record exactly.
+  - A shared owner's causal view is bounded at 4 MiB (`rich causal view
+    bytes`), so the largest packet a session can capture was 4,112,032
+    bytes, 82,272 below the 4 MiB packet bound. A packet padded to
+    4 MiB + 1 byte was refused with `feasibility budget exceeded: document
+    version bytes` (`breditor_shared.history_limit`).
+  - Every refusal left the live session unchanged, flushed as saved,
+    reopened exactly and refused again after reopen.
+- **Original single shared journal**
+  (`BREDITOR_EDITOR_JOURNAL_BOUNDARY_ENGINE=chromium`, `firefox` or `webkit`,
+  [spec](../experiments/editor-browser-memory/shared-journal-boundary.spec.mjs)).
+  The two-peer edit/Undo workload was refused at round 109 in every run with
+  `rich journal bytes` (`breditor_shared.history_limit`), as in the
+  2026-11-23 desktop Chrome record. Both owners stayed unchanged and
+  reopened exactly at their saved cuts; the workload took 88 / 380–383 /
+  90–91 s. One owner reached exactly 1,000 entries by Undo and Redo; the
+  next Redo was refused with `rich journal entries`, and the reopen took
+  2.9–3.0 / 20.5–20.6 / 2.4–2.5 s.
+- **Relay version catalog** (`limit_costs_version` in
+  [versions.rs](../experiments/relay/src/room/limit_costs_tests/versions.rs),
+  native release build, three runs). 1,024 publications took p50 7.1–7.8 ms
+  and p95 9.0–12.3 ms; the 1,025th was refused with `version catalog
+  budget`. 69 packets of 962,544 bytes reached 66,415,536 bytes (p95
+  20.1–21.0 ms); the 70th was refused with `version catalog budget`, and a
+  packet padded past 4 MiB with `version packet byte budget`. Nothing was
+  appended, and the room reopened at its last durable cut in 0.73–0.99 s.
+  A relay room document cannot produce a real packet near 4 MiB: each reader
+  joins through one catch-up frame whose engine payload is bounded at 1 MiB.
+
+[Comment and version catalog record](archive/qualification/2026-12-24-installed-review-catalog-limits.json)
+[Original journal record](archive/qualification/2026-12-24-installed-shared-journal-limits-engines.json)
+[Relay version catalog record](archive/qualification/2026-12-24-native-relay-version-catalog-limits.json)
 
 ### Cold Chrome process reopen from IndexedDB
 
