@@ -49,6 +49,16 @@ its durable formats and Wasm transport.
 
 ### Other changes
 
+- Repository tooling: two new opt-in installed workloads time history at its
+  limits and one past. `BREDITOR_INPUT_LATENCY_WORKLOAD=undo-capacity` covers
+  local Undo at 100 and 10,000 entries and the 1,000-entry checkpoint.
+  `BREDITOR_EDITOR_ROLLOVER_UNDO_WINDOW=1` covers the shared one-predecessor
+  Undo window.
+  `node scripts/check-supported-limit-coverage.mjs [--list-gaps]` checks that
+  the newest supported-limit coverage map covers every row in
+  `docs/SUPPORTED_LIMITS.md` and `docs/SUPPORTED_HISTORY_LIMITS.md`. With
+  `--list-gaps` it also lists the limits that have no record yet.
+
 - Repository tooling: the experimental heading and flat-list demos open
   again. Since the reference demo stopped passing the Wasm view to
   `createDemoProfile` (late November), the heading and list profiles,

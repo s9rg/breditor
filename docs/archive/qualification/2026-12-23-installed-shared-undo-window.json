@@ -1,0 +1,1122 @@
+{
+ "format": "breditor/installed-shared-undo-window",
+ "formatVersion": 1,
+ "measuredAt": "2026-12-23",
+ "scope": [
+  "Shared Undo/Redo window (SUPPORTED_HISTORY_LIMITS.md, Client: the current generation and one predecessor seal; deeper history best effort) in an installed SDK consumer in Chromium, Firefox and WebKit, three runs per engine, serialized under the shared measurement lock.",
+  "Two writers (Alice 101, Bob 202) use SharedSegmentedPersistentSession with automatic rollover at 96 active entries or 12 MiB, so a 26-entry timed batch cannot seal. Bob's kept edit is timed as session core undo()/redo() calls (no keyboard or DOM; exact convergence on the peer is checked outside the timed call) (1 warm-up, 12 samples) while it is in the current generation, after one seal moves it into the predecessor, and again after a cold reopen of both writers with exact checkpoints. The samples must not trigger another seal.",
+  "One past the window: another seal leaves the kept edit two generations back. Undo must either restore it exactly (then Redo back) or be a no-op or typed refusal with both documents unchanged; silent corruption fails the run. The attempt is repeated after another cold reopen."
+ ],
+ "measurementSource": {
+  "commit": "be6531918",
+  "note": "Workload files at commit be6531918 on branch claude/limit-coverage-refresh (based on main after PR #868). The installed SDK under test was built before the last two spec-only commits; neither changes SDK code."
+ },
+ "sdk": {
+  "source": {
+   "commit": "05032a16a35c2aa9b790d2e8f83a22fabb898d85",
+   "dirty": true,
+   "sha256": "d4cae19115f6f10e05627e7d0a899dbd1fc1feeb3d1dec5cc431056a130bfbd2",
+   "files": 11072,
+   "bytes": 105226791
+  },
+  "sourceNote": "Built locally with BREDITOR_EDITOR_ROLLOVER=1 node scripts/check-editor-package.mjs from 05032a16 (the workload commit before its rebase onto PR #868, identical workload files as 89d91359); dirty only by the untracked coverage map and checker, which are not part of the SDK.",
+  "installed": {
+   "receiptSha256": "16b9dabe26358835e05ed1b7897e3342f5753a918a4503e1c5ed1d648f5de895",
+   "archives": [
+    {
+     "name": "@breditor/browser",
+     "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+     "sha256": "17056ca0d4c7e1ea8ebab289af5f439c8edf94d7f82354a67c7cb181dcd99843"
+    },
+    {
+     "name": "@breditor/experimental-rich-content",
+     "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+     "sha256": "105e6b0e12740bc695bd01f8432265955fd15eaccaa3343cd4cea1aa6123919d"
+    },
+    {
+     "name": "@breditor/collaboration",
+     "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+     "sha256": "eecb567d3d9977c4cf27fcc1f998f868fab55ab9e0e120460d7cd37fa723c232"
+    },
+    {
+     "name": "@breditor/editor",
+     "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+     "sha256": "dc163b00754eee5d790de4f4b26be53bd03117069307d418dcc37d973b95644b"
+    }
+   ],
+   "localWasmSha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94",
+   "productionBundleSha256": "3cac4e8ab43844a31803afc007b927321f798d488a3ac684778c65dc5f79e36f"
+  }
+ },
+ "host": {
+  "platform": "darwin",
+  "architecture": "arm64",
+  "cpu": "Apple M1 Pro",
+  "logicalCpus": 10,
+  "memoryBytes": 34359738368,
+  "osProduct": "macOS 26.6.2 (25G83)",
+  "osRelease": "25.6.0",
+  "sharedHost": "Other agents' builds and browser runs shared this host. Each run held the shared measurement lock (no other agent's timing run) but no build slot, so other agents' cargo builds could still run; load averages are kept per engine."
+ },
+ "browsers": "Playwright-managed engines pinned by node_modules/playwright-core/browsers.json (Playwright 1.62.1), fresh contexts, no user profile",
+ "fixture": {
+  "policy": {
+   "activeEntries": 96,
+   "activeBytes": 12582912
+  },
+  "spec": "experiments/editor-browser-rollover/undo-window-limits.spec.mjs",
+  "page": "scripts/fixtures/editor-consumer/undo-window-limits.html",
+  "env": "BREDITOR_EDITOR_ROLLOVER=1 (build), BREDITOR_EDITOR_ROLLOVER_UNDO_WINDOW=1, BREDITOR_EDITOR_ROLLOVER_LIMITS_ENGINE=<engine>"
+ },
+ "summaryByEngine": {
+  "chromium": {
+   "runs": 3,
+   "browser": "151.0.7922.34",
+   "passed": true,
+   "rounds": [
+    57
+   ],
+   "currentUndoP95Ms": "12.8-16.9",
+   "currentRedoP95Ms": "12.8-13.8",
+   "predecessorUndoP95Ms": "57.1-67.5",
+   "predecessorRedoP95Ms": "56.9-66.1",
+   "coldReopenMs": "1,215-1,320",
+   "beyondWindow": [
+    "exact-undo"
+   ],
+   "beyondUndoMs": "86.3-94.5"
+  },
+  "firefox": {
+   "runs": 3,
+   "browser": "153.0",
+   "passed": true,
+   "rounds": [
+    57
+   ],
+   "currentUndoP95Ms": "71-89",
+   "currentRedoP95Ms": "71-83",
+   "predecessorUndoP95Ms": "203-230",
+   "predecessorRedoP95Ms": "209-278",
+   "coldReopenMs": "7,270-7,838",
+   "beyondWindow": [
+    "exact-undo"
+   ],
+   "beyondUndoMs": "314-870"
+  },
+  "webkit": {
+   "runs": 3,
+   "browser": "26.5",
+   "passed": true,
+   "rounds": [
+    57
+   ],
+   "currentUndoP95Ms": "16-17",
+   "currentRedoP95Ms": "14-20",
+   "predecessorUndoP95Ms": "58-61",
+   "predecessorRedoP95Ms": "56-62",
+   "coldReopenMs": "1,249-1,309",
+   "beyondWindow": [
+    "exact-undo"
+   ],
+   "beyondUndoMs": "85-93"
+  }
+ },
+ "observations": [
+  {
+   "run": "run1-window",
+   "engine": "chromium",
+   "exit": 0,
+   "logSha256": "29f34d497078f4572c70d75d5ebbc480b1d893f74cce6edac9d156c76f71e898",
+   "result": {
+    "format": "breditor/installed-shared-undo-window",
+    "formatVersion": 1,
+    "engine": "chromium",
+    "browser": "151.0.7922.34",
+    "progress": [
+     "Loading the installed Wasm profile",
+     "Opening the two IndexedDB writers",
+     "Timing Undo/Redo in the current generation",
+     "Sealing the kept edit into Bob's predecessor generation",
+     "Timing Undo/Redo across the predecessor generation",
+     "Cold reopening both writers with the kept edit in the predecessor",
+     "Sealing again: the kept edit is now two generations back",
+     "Attempting Undo two generations back",
+     "Attempting Undo two generations back after a cold reopen"
+    ],
+    "passed": true,
+    "policy": {
+     "activeEntries": 96,
+     "activeBytes": 12582912
+    },
+    "rounds": 57,
+    "sealsBeforeKeptEdit": 1,
+    "predecessor": {
+     "sealedGenerations": 1
+    },
+    "twoBack": {
+     "sealedGenerations": 2
+    },
+    "latency": {
+     "current": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 11.9,
+       "p95Ms": 16.9,
+       "maxMs": 16.9
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 12.1,
+       "p95Ms": 13.4,
+       "maxMs": 13.4
+      }
+     },
+     "predecessor": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 55.3,
+       "p95Ms": 59.1,
+       "maxMs": 59.1
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 54.3,
+       "p95Ms": 56.9,
+       "maxMs": 56.9
+      }
+     },
+     "predecessorAfterReopen": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 55.1,
+       "p95Ms": 57.1,
+       "maxMs": 57.1
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 56,
+       "p95Ms": 58.7,
+       "maxMs": 58.7
+      }
+     }
+    },
+    "coldReopenMs": 1215,
+    "exactReopens": 2,
+    "beyondWindow": {
+     "firstAttempt": {
+      "outcome": "exact-undo",
+      "returned": true,
+      "code": null,
+      "message": null,
+      "undoMs": 86.3
+     },
+     "afterColdReopen": {
+      "outcome": "exact-undo",
+      "returned": true,
+      "code": null,
+      "message": null,
+      "undoMs": 87.9
+     }
+    },
+    "activeEntries": [
+     {
+      "used": 5,
+      "limit": 1000
+     },
+     {
+      "used": 5,
+      "limit": 1000
+     }
+    ],
+    "elapsedMs": 41028
+   }
+  },
+  {
+   "run": "run1-window",
+   "engine": "firefox",
+   "exit": 0,
+   "logSha256": "5163f180fb2c448263216e74df8901e053cd7cf510e784d49893f895b9d7b748",
+   "result": {
+    "format": "breditor/installed-shared-undo-window",
+    "formatVersion": 1,
+    "engine": "firefox",
+    "browser": "153.0",
+    "progress": [
+     "Loading the installed Wasm profile",
+     "Opening the two IndexedDB writers",
+     "Timing Undo/Redo in the current generation",
+     "Sealing the kept edit into Bob's predecessor generation",
+     "Timing Undo/Redo across the predecessor generation",
+     "Cold reopening both writers with the kept edit in the predecessor",
+     "Sealing again: the kept edit is now two generations back",
+     "Attempting Undo two generations back",
+     "Attempting Undo two generations back after a cold reopen"
+    ],
+    "passed": true,
+    "policy": {
+     "activeEntries": 96,
+     "activeBytes": 12582912
+    },
+    "rounds": 57,
+    "sealsBeforeKeptEdit": 1,
+    "predecessor": {
+     "sealedGenerations": 1
+    },
+    "twoBack": {
+     "sealedGenerations": 2
+    },
+    "latency": {
+     "current": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 65,
+       "p95Ms": 71,
+       "maxMs": 71
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 67,
+       "p95Ms": 71,
+       "maxMs": 71
+      }
+     },
+     "predecessor": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 199,
+       "p95Ms": 203,
+       "maxMs": 203
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 199,
+       "p95Ms": 214,
+       "maxMs": 214
+      }
+     },
+     "predecessorAfterReopen": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 207,
+       "p95Ms": 218,
+       "maxMs": 218
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 208,
+       "p95Ms": 210,
+       "maxMs": 210
+      }
+     }
+    },
+    "coldReopenMs": 7345,
+    "exactReopens": 2,
+    "beyondWindow": {
+     "firstAttempt": {
+      "outcome": "exact-undo",
+      "returned": true,
+      "code": null,
+      "message": null,
+      "undoMs": 314
+     },
+     "afterColdReopen": {
+      "outcome": "exact-undo",
+      "returned": true,
+      "code": null,
+      "message": null,
+      "undoMs": 319
+     }
+    },
+    "activeEntries": [
+     {
+      "used": 5,
+      "limit": 1000
+     },
+     {
+      "used": 5,
+      "limit": 1000
+     }
+    ],
+    "elapsedMs": 135896
+   }
+  },
+  {
+   "run": "run1-window",
+   "engine": "webkit",
+   "exit": 0,
+   "logSha256": "eba82e4e008361be240117b071cb73760fa83b26b40d3e4eb714ac0a97e3115b",
+   "result": {
+    "format": "breditor/installed-shared-undo-window",
+    "formatVersion": 1,
+    "engine": "webkit",
+    "browser": "26.5",
+    "progress": [
+     "Loading the installed Wasm profile",
+     "Opening the two IndexedDB writers",
+     "Timing Undo/Redo in the current generation",
+     "Sealing the kept edit into Bob's predecessor generation",
+     "Timing Undo/Redo across the predecessor generation",
+     "Cold reopening both writers with the kept edit in the predecessor",
+     "Sealing again: the kept edit is now two generations back",
+     "Attempting Undo two generations back",
+     "Attempting Undo two generations back after a cold reopen"
+    ],
+    "passed": true,
+    "policy": {
+     "activeEntries": 96,
+     "activeBytes": 12582912
+    },
+    "rounds": 57,
+    "sealsBeforeKeptEdit": 1,
+    "predecessor": {
+     "sealedGenerations": 1
+    },
+    "twoBack": {
+     "sealedGenerations": 2
+    },
+    "latency": {
+     "current": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 13,
+       "p95Ms": 16,
+       "maxMs": 16
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 13,
+       "p95Ms": 14,
+       "maxMs": 14
+      }
+     },
+     "predecessor": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 54,
+       "p95Ms": 60,
+       "maxMs": 60
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 54,
+       "p95Ms": 56,
+       "maxMs": 56
+      }
+     },
+     "predecessorAfterReopen": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 56,
+       "p95Ms": 58,
+       "maxMs": 58
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 57,
+       "p95Ms": 61,
+       "maxMs": 61
+      }
+     }
+    },
+    "coldReopenMs": 1249,
+    "exactReopens": 2,
+    "beyondWindow": {
+     "firstAttempt": {
+      "outcome": "exact-undo",
+      "returned": true,
+      "code": null,
+      "message": null,
+      "undoMs": 93
+     },
+     "afterColdReopen": {
+      "outcome": "exact-undo",
+      "returned": true,
+      "code": null,
+      "message": null,
+      "undoMs": 91
+     }
+    },
+    "activeEntries": [
+     {
+      "used": 5,
+      "limit": 1000
+     },
+     {
+      "used": 5,
+      "limit": 1000
+     }
+    ],
+    "elapsedMs": 42362
+   }
+  },
+  {
+   "run": "run2-window",
+   "engine": "chromium",
+   "exit": 0,
+   "logSha256": "60ca6d6a8cab4ef5c5f0bf352b6568c0c4afe05ab4127681781adc58e551e52e",
+   "result": {
+    "format": "breditor/installed-shared-undo-window",
+    "formatVersion": 1,
+    "engine": "chromium",
+    "browser": "151.0.7922.34",
+    "progress": [
+     "Loading the installed Wasm profile",
+     "Opening the two IndexedDB writers",
+     "Timing Undo/Redo in the current generation",
+     "Sealing the kept edit into Bob's predecessor generation",
+     "Timing Undo/Redo across the predecessor generation",
+     "Cold reopening both writers with the kept edit in the predecessor",
+     "Sealing again: the kept edit is now two generations back",
+     "Attempting Undo two generations back",
+     "Attempting Undo two generations back after a cold reopen"
+    ],
+    "passed": true,
+    "policy": {
+     "activeEntries": 96,
+     "activeBytes": 12582912
+    },
+    "rounds": 57,
+    "sealsBeforeKeptEdit": 1,
+    "predecessor": {
+     "sealedGenerations": 1
+    },
+    "twoBack": {
+     "sealedGenerations": 2
+    },
+    "latency": {
+     "current": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 12.4,
+       "p95Ms": 12.8,
+       "maxMs": 12.8
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 12.3,
+       "p95Ms": 12.8,
+       "maxMs": 12.8
+      }
+     },
+     "predecessor": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 57.1,
+       "p95Ms": 59.9,
+       "maxMs": 59.9
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 57.8,
+       "p95Ms": 64.2,
+       "maxMs": 64.2
+      }
+     },
+     "predecessorAfterReopen": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 57.2,
+       "p95Ms": 67.5,
+       "maxMs": 67.5
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 57.5,
+       "p95Ms": 66.1,
+       "maxMs": 66.1
+      }
+     }
+    },
+    "coldReopenMs": 1287.5,
+    "exactReopens": 2,
+    "beyondWindow": {
+     "firstAttempt": {
+      "outcome": "exact-undo",
+      "returned": true,
+      "code": null,
+      "message": null,
+      "undoMs": 90
+     },
+     "afterColdReopen": {
+      "outcome": "exact-undo",
+      "returned": true,
+      "code": null,
+      "message": null,
+      "undoMs": 89.2
+     }
+    },
+    "activeEntries": [
+     {
+      "used": 5,
+      "limit": 1000
+     },
+     {
+      "used": 5,
+      "limit": 1000
+     }
+    ],
+    "elapsedMs": 42642
+   }
+  },
+  {
+   "run": "run2-window",
+   "engine": "firefox",
+   "exit": 0,
+   "logSha256": "a3d4d2757a389fc6023fff97c917a77fa31d432f2eaf8a5af9e5bcb2b57a9013",
+   "result": {
+    "format": "breditor/installed-shared-undo-window",
+    "formatVersion": 1,
+    "engine": "firefox",
+    "browser": "153.0",
+    "progress": [
+     "Loading the installed Wasm profile",
+     "Opening the two IndexedDB writers",
+     "Timing Undo/Redo in the current generation",
+     "Sealing the kept edit into Bob's predecessor generation",
+     "Timing Undo/Redo across the predecessor generation",
+     "Cold reopening both writers with the kept edit in the predecessor",
+     "Sealing again: the kept edit is now two generations back",
+     "Attempting Undo two generations back",
+     "Attempting Undo two generations back after a cold reopen"
+    ],
+    "passed": true,
+    "policy": {
+     "activeEntries": 96,
+     "activeBytes": 12582912
+    },
+    "rounds": 57,
+    "sealsBeforeKeptEdit": 1,
+    "predecessor": {
+     "sealedGenerations": 1
+    },
+    "twoBack": {
+     "sealedGenerations": 2
+    },
+    "latency": {
+     "current": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 64,
+       "p95Ms": 73,
+       "maxMs": 73
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 65,
+       "p95Ms": 78,
+       "maxMs": 78
+      }
+     },
+     "predecessor": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 200,
+       "p95Ms": 230,
+       "maxMs": 230
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 203,
+       "p95Ms": 209,
+       "maxMs": 209
+      }
+     },
+     "predecessorAfterReopen": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 213,
+       "p95Ms": 224,
+       "maxMs": 224
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 210,
+       "p95Ms": 256,
+       "maxMs": 256
+      }
+     }
+    },
+    "coldReopenMs": 7270,
+    "exactReopens": 2,
+    "beyondWindow": {
+     "firstAttempt": {
+      "outcome": "exact-undo",
+      "returned": true,
+      "code": null,
+      "message": null,
+      "undoMs": 314
+     },
+     "afterColdReopen": {
+      "outcome": "exact-undo",
+      "returned": true,
+      "code": null,
+      "message": null,
+      "undoMs": 870
+     }
+    },
+    "activeEntries": [
+     {
+      "used": 5,
+      "limit": 1000
+     },
+     {
+      "used": 5,
+      "limit": 1000
+     }
+    ],
+    "elapsedMs": 143528
+   }
+  },
+  {
+   "run": "run2-window",
+   "engine": "webkit",
+   "exit": 0,
+   "logSha256": "068c582f1a08af6852d43eb94ff4489615c55a2fc8b36650bfa8cc983613c245",
+   "result": {
+    "format": "breditor/installed-shared-undo-window",
+    "formatVersion": 1,
+    "engine": "webkit",
+    "browser": "26.5",
+    "progress": [
+     "Loading the installed Wasm profile",
+     "Opening the two IndexedDB writers",
+     "Timing Undo/Redo in the current generation",
+     "Sealing the kept edit into Bob's predecessor generation",
+     "Timing Undo/Redo across the predecessor generation",
+     "Cold reopening both writers with the kept edit in the predecessor",
+     "Sealing again: the kept edit is now two generations back",
+     "Attempting Undo two generations back",
+     "Attempting Undo two generations back after a cold reopen"
+    ],
+    "passed": true,
+    "policy": {
+     "activeEntries": 96,
+     "activeBytes": 12582912
+    },
+    "rounds": 57,
+    "sealsBeforeKeptEdit": 1,
+    "predecessor": {
+     "sealedGenerations": 1
+    },
+    "twoBack": {
+     "sealedGenerations": 2
+    },
+    "latency": {
+     "current": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 14,
+       "p95Ms": 17,
+       "maxMs": 17
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 14,
+       "p95Ms": 20,
+       "maxMs": 20
+      }
+     },
+     "predecessor": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 55,
+       "p95Ms": 58,
+       "maxMs": 58
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 55,
+       "p95Ms": 58,
+       "maxMs": 58
+      }
+     },
+     "predecessorAfterReopen": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 58,
+       "p95Ms": 61,
+       "maxMs": 61
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 58,
+       "p95Ms": 61,
+       "maxMs": 61
+      }
+     }
+    },
+    "coldReopenMs": 1306,
+    "exactReopens": 2,
+    "beyondWindow": {
+     "firstAttempt": {
+      "outcome": "exact-undo",
+      "returned": true,
+      "code": null,
+      "message": null,
+      "undoMs": 85
+     },
+     "afterColdReopen": {
+      "outcome": "exact-undo",
+      "returned": true,
+      "code": null,
+      "message": null,
+      "undoMs": 87
+     }
+    },
+    "activeEntries": [
+     {
+      "used": 5,
+      "limit": 1000
+     },
+     {
+      "used": 5,
+      "limit": 1000
+     }
+    ],
+    "elapsedMs": 43418
+   }
+  },
+  {
+   "run": "run3-window",
+   "engine": "chromium",
+   "exit": 0,
+   "logSha256": "7be24ebc0f1f83d439972913eee470b8da584901e912f4016aaf5e8603c0e63e",
+   "result": {
+    "format": "breditor/installed-shared-undo-window",
+    "formatVersion": 1,
+    "engine": "chromium",
+    "browser": "151.0.7922.34",
+    "progress": [
+     "Loading the installed Wasm profile",
+     "Opening the two IndexedDB writers",
+     "Timing Undo/Redo in the current generation",
+     "Sealing the kept edit into Bob's predecessor generation",
+     "Timing Undo/Redo across the predecessor generation",
+     "Cold reopening both writers with the kept edit in the predecessor",
+     "Sealing again: the kept edit is now two generations back",
+     "Attempting Undo two generations back",
+     "Attempting Undo two generations back after a cold reopen"
+    ],
+    "passed": true,
+    "policy": {
+     "activeEntries": 96,
+     "activeBytes": 12582912
+    },
+    "rounds": 57,
+    "sealsBeforeKeptEdit": 1,
+    "predecessor": {
+     "sealedGenerations": 1
+    },
+    "twoBack": {
+     "sealedGenerations": 2
+    },
+    "latency": {
+     "current": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 12.8,
+       "p95Ms": 13.8,
+       "maxMs": 13.8
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 13.1,
+       "p95Ms": 13.8,
+       "maxMs": 13.8
+      }
+     },
+     "predecessor": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 57.6,
+       "p95Ms": 59.6,
+       "maxMs": 59.6
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 58,
+       "p95Ms": 62.6,
+       "maxMs": 62.6
+      }
+     },
+     "predecessorAfterReopen": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 58.1,
+       "p95Ms": 62.5,
+       "maxMs": 62.5
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 58.5,
+       "p95Ms": 64.1,
+       "maxMs": 64.1
+      }
+     }
+    },
+    "coldReopenMs": 1320.3,
+    "exactReopens": 2,
+    "beyondWindow": {
+     "firstAttempt": {
+      "outcome": "exact-undo",
+      "returned": true,
+      "code": null,
+      "message": null,
+      "undoMs": 90.9
+     },
+     "afterColdReopen": {
+      "outcome": "exact-undo",
+      "returned": true,
+      "code": null,
+      "message": null,
+      "undoMs": 94.5
+     }
+    },
+    "activeEntries": [
+     {
+      "used": 5,
+      "limit": 1000
+     },
+     {
+      "used": 5,
+      "limit": 1000
+     }
+    ],
+    "elapsedMs": 42748
+   }
+  },
+  {
+   "run": "run3-window",
+   "engine": "firefox",
+   "exit": 0,
+   "logSha256": "38214e6171cf538ee594b6af0d1017713be89e27c2e403cc490e7c3d28f8e889",
+   "result": {
+    "format": "breditor/installed-shared-undo-window",
+    "formatVersion": 1,
+    "engine": "firefox",
+    "browser": "153.0",
+    "progress": [
+     "Loading the installed Wasm profile",
+     "Opening the two IndexedDB writers",
+     "Timing Undo/Redo in the current generation",
+     "Sealing the kept edit into Bob's predecessor generation",
+     "Timing Undo/Redo across the predecessor generation",
+     "Cold reopening both writers with the kept edit in the predecessor",
+     "Sealing again: the kept edit is now two generations back",
+     "Attempting Undo two generations back",
+     "Attempting Undo two generations back after a cold reopen"
+    ],
+    "passed": true,
+    "policy": {
+     "activeEntries": 96,
+     "activeBytes": 12582912
+    },
+    "rounds": 57,
+    "sealsBeforeKeptEdit": 1,
+    "predecessor": {
+     "sealedGenerations": 1
+    },
+    "twoBack": {
+     "sealedGenerations": 2
+    },
+    "latency": {
+     "current": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 71,
+       "p95Ms": 89,
+       "maxMs": 89
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 71,
+       "p95Ms": 83,
+       "maxMs": 83
+      }
+     },
+     "predecessor": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 209,
+       "p95Ms": 217,
+       "maxMs": 217
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 209,
+       "p95Ms": 278,
+       "maxMs": 278
+      }
+     },
+     "predecessorAfterReopen": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 222,
+       "p95Ms": 227,
+       "maxMs": 227
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 222,
+       "p95Ms": 236,
+       "maxMs": 236
+      }
+     }
+    },
+    "coldReopenMs": 7838,
+    "exactReopens": 2,
+    "beyondWindow": {
+     "firstAttempt": {
+      "outcome": "exact-undo",
+      "returned": true,
+      "code": null,
+      "message": null,
+      "undoMs": 337
+     },
+     "afterColdReopen": {
+      "outcome": "exact-undo",
+      "returned": true,
+      "code": null,
+      "message": null,
+      "undoMs": 329
+     }
+    },
+    "activeEntries": [
+     {
+      "used": 5,
+      "limit": 1000
+     },
+     {
+      "used": 5,
+      "limit": 1000
+     }
+    ],
+    "elapsedMs": 144608
+   }
+  },
+  {
+   "run": "run3-window",
+   "engine": "webkit",
+   "exit": 0,
+   "logSha256": "5b640a2257299230ec45a9b1686da8e67a9a863c32d4c00d1baaf294163f3f69",
+   "result": {
+    "format": "breditor/installed-shared-undo-window",
+    "formatVersion": 1,
+    "engine": "webkit",
+    "browser": "26.5",
+    "progress": [
+     "Loading the installed Wasm profile",
+     "Opening the two IndexedDB writers",
+     "Timing Undo/Redo in the current generation",
+     "Sealing the kept edit into Bob's predecessor generation",
+     "Timing Undo/Redo across the predecessor generation",
+     "Cold reopening both writers with the kept edit in the predecessor",
+     "Sealing again: the kept edit is now two generations back",
+     "Attempting Undo two generations back",
+     "Attempting Undo two generations back after a cold reopen"
+    ],
+    "passed": true,
+    "policy": {
+     "activeEntries": 96,
+     "activeBytes": 12582912
+    },
+    "rounds": 57,
+    "sealsBeforeKeptEdit": 1,
+    "predecessor": {
+     "sealedGenerations": 1
+    },
+    "twoBack": {
+     "sealedGenerations": 2
+    },
+    "latency": {
+     "current": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 13,
+       "p95Ms": 16,
+       "maxMs": 16
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 13,
+       "p95Ms": 15,
+       "maxMs": 15
+      }
+     },
+     "predecessor": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 55,
+       "p95Ms": 59,
+       "maxMs": 59
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 56,
+       "p95Ms": 59,
+       "maxMs": 59
+      }
+     },
+     "predecessorAfterReopen": {
+      "undo": {
+       "samples": 12,
+       "p50Ms": 57,
+       "p95Ms": 61,
+       "maxMs": 61
+      },
+      "redo": {
+       "samples": 12,
+       "p50Ms": 58,
+       "p95Ms": 62,
+       "maxMs": 62
+      }
+     }
+    },
+    "coldReopenMs": 1309,
+    "exactReopens": 2,
+    "beyondWindow": {
+     "firstAttempt": {
+      "outcome": "exact-undo",
+      "returned": true,
+      "code": null,
+      "message": null,
+      "undoMs": 86
+     },
+     "afterColdReopen": {
+      "outcome": "exact-undo",
+      "returned": true,
+      "code": null,
+      "message": null,
+      "undoMs": 88
+     }
+    },
+    "activeEntries": [
+     {
+      "used": 5,
+      "limit": 1000
+     },
+     {
+      "used": 5,
+      "limit": 1000
+     }
+    ],
+    "elapsedMs": 43222
+   }
+  }
+ ],
+ "failedRuns": [],
+ "findings": [
+  "Every run passed in every engine. Undo and Redo of the peer's kept edit were exact and converged on the other writer: in the current generation, one seal back (the supported one-predecessor window), and after a cold reopen of both writers from IndexedDB with exact checkpoints. The timed samples did not trigger another seal.",
+  "Inside the window, Undo p95 was 12.8-16.9 ms in Chromium, 71-89 ms in Firefox and 16-17 ms in WebKit in the current generation, and 57.1-67.5, 203-230 and 58-61 ms one seal back (including after a cold reopen). A cold reopen of both writers took 1,215-1,320, 7,270-7,838 and 1,249-1,309 ms.",
+  "One seal past the window (two generations back), Undo still restored the kept edit exactly in every run and engine, and also after a cold reopen. This took 86.3-94.5, 314-870 and 85-93 ms. The documented best-effort outcome was therefore an exact Undo here; the workload would also have accepted a no-op or typed refusal with both documents unchanged.",
+  "Firefox was about 3-6 times slower than Chromium and WebKit at every step, and its cold reopen took about 7.3-7.8 s. Undo one seal back exceeds the 50 ms paragraph reference in every engine; no budget is approved for shared history Undo at this depth."
+ ],
+ "budgetComparison": {
+  "applicableApprovedBudget": "none: the approved paragraph latency budget covers documents up to 64 KB of ordinary editing; no latency or memory budget is approved at the history limits",
+  "referenceBudget": "informative only: the 50 ms paragraph-document budget",
+  "withinReference": {
+   "currentGeneration": "Chromium and WebKit yes; Firefox no",
+   "predecessor": "no in every engine"
+  }
+ }
+}

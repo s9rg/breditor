@@ -9,6 +9,13 @@ configurable, and V1 does not raise any default.
 This page states limits and refusals only. It makes no performance claim at
 the limits; measured latency and memory live in [SIZE_BUDGETS.md](SIZE_BUDGETS.md).
 
+Pass criteria at a supported limit (owner decision, 2026-12-23): the editor
+works correctly at the limit, refuses one past it with its named error,
+changes nothing on refusal, and reopens intact. Timings at the limits are
+evidence and are not judged; the approved budgets in
+[SIZE_BUDGETS.md](SIZE_BUDGETS.md#approved-v1-performance-budgets) remain the
+bar for ordinary documents.
+
 "Where" uses these entry points:
 
 - **load**: `createEditor` (local) and opening a shared owner from a document.
@@ -172,6 +179,15 @@ continues accepting Undo and Redo. The opt-in installed browser case uses
 It verifies exact reopen at 1,000 entries and live traversal after reaching
 10,000.
 [Installed browser case](../experiments/editor-browser/local-typing-history.spec.mjs) [Qualification receipt](archive/qualification/2026-12-05-installed-local-history-limits.json)
+
+The opt-in installed workload `undo-capacity`
+([spec](../experiments/editor-browser-latency/undo-capacity.spec.mjs)) times
+these limits at the limit and one past in Chromium, Firefox and WebKit: the
+default 100 and maximum 10,000 entries with exact Undo walks and eviction of
+the oldest entry, a refused capacity of 10,001, and the 1,000-entry checkpoint
+with a refused export at 1,001
+([record](archive/qualification/2026-12-23-installed-undo-capacity-latency.json),
+[summary](SIZE_BUDGETS.md#local-undo-capacity-and-shared-undo-window)).
 
 When full branch records would exceed the checkpoint byte budget, the local
 writer can encode the exact history as compact V2 branch changes. The V2

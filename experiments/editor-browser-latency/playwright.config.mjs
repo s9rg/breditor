@@ -23,6 +23,7 @@ const outputNames={
  "table-merge-boundary":"installed-table-merge-boundary-input-latency",
  "image-count-boundary":"installed-image-count-boundary-input-latency",
  "media-limits":"installed-media-request-limits",
+ "undo-capacity":"installed-undo-capacity-latency",
 };
 const desktop={
  chrome:{...devices["Desktop Chrome"],channel:"chrome"},

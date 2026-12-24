@@ -21,6 +21,12 @@ approval. A V1 candidate must stay within every budget on the named reference
 hardware. A regression past a budget blocks the release candidate unless a
 later approval changes it.
 
+At the supported limits themselves (owner decision, 2026-12-23), a run passes
+when the editor works correctly at the limit, refuses one past it with its
+named error, changes nothing on refusal and reopens intact. Timings recorded
+at the limits are evidence and are not judged against these budgets, which
+remain the bar for ordinary documents.
+
 Reference hardware and browsers:
 
 - **Desktop:** Apple M1 Pro, Chromium 151 / Chrome 158, Firefox 153 and
@@ -51,9 +57,12 @@ the others. The release-candidate tier must measure each budget on the exact
 candidate artifacts. Workloads at the remaining supported limits (for example
 8 MiB of text and the 10,000 property-value table in every engine) need
 recorded runs before the `performance-and-size` gate passes. The
-[coverage map](archive/qualification/2026-12-21-supported-limit-coverage.json)
+[coverage map](archive/qualification/2026-12-23-supported-limit-coverage.json)
 lists each supported limit with its records per engine and the limits that
-still have none. See [Remaining supported limits by engine](#remaining-supported-limits-by-engine).
+still have none; `node scripts/check-supported-limit-coverage.mjs` checks it
+against the limit tables in SUPPORTED_LIMITS.md and
+SUPPORTED_HISTORY_LIMITS.md. It supersedes the
+[2026-12-21 map](archive/qualification/2026-12-21-supported-limit-coverage.json). See [Remaining supported limits by engine](#remaining-supported-limits-by-engine).
 
 The reference application had grown to 228,193 gzip bytes, over its 225,000
 budget. Language direction tables (#420) added 2,394 bytes and the shared
@@ -1223,8 +1232,15 @@ behaviour. A rerun on 2026-12-22 with an installed SDK built locally from
 refused with `document_limit`, the view still reads 16,777,216 bytes and a
 later command is admitted; the depth-64 `documentJson` reopens exactly and a
 depth-65 document gets `document_limit`. That rerun ran beside other agents'
-builds and is a functional check, not a new latency record; the records
-above are unchanged.
+builds and is a functional check, not a new latency record.
+On 2026-12-23 both workloads were recorded three times per engine from an
+installed SDK built locally from `05032a16`, which also re-renders only
+changed runs. Both fixes held in every run. At the encoded limit, typing,
+paste and their Undo measured 19–64 ms p95 in Chromium, 20–31 ms in Firefox
+and 21–33 ms in WebKit, against 1–2 s on 2026-12-22. At depth 64 they
+measured 2–11 ms.
+[Encoded limit record](archive/qualification/2026-12-23-installed-encoded-document-boundary-input-latency.json)
+[Depth record](archive/qualification/2026-12-23-installed-node-depth-boundary-input-latency.json)
 
 Four limits cannot be reached by any admitted document, because the closed
 rich schema admits only its own formats and properties: 32 formats on one
@@ -1468,6 +1484,44 @@ No budget or supported size was changed.
 [WebKit near-limit leaf, 10 minutes](archive/qualification/2026-12-22-installed-webkit-long-session-memory-large-paragraph-10-minute-process-rss.json)
 [WebKit ordinary document](archive/qualification/2026-12-22-installed-webkit-long-session-memory-process-rss.json)
 [Chromium near-limit reference](archive/qualification/2026-12-22-installed-chromium-long-session-memory-large-paragraph-renderer-rss-process-rss.json)
+
+### Local Undo capacity and shared Undo window
+
+Two opt-in workloads time the history limits at the limit and one past, in
+an installed SDK consumer. The runs used Playwright 1.62.1 with Chromium
+151.0.7922.34, Firefox 153.0 and WebKit 26.5, on an Apple M1 Pro running macOS
+26.6.2. Each workload ran three times per engine under the measurement lock,
+and other agents' builds shared the host. No budget applies to either one.
+
+- **Local Undo capacity** (`BREDITOR_INPUT_LATENCY_WORKLOAD=undo-capacity`,
+  [spec](../experiments/editor-browser-latency/undo-capacity.spec.mjs)).
+  At 100 and 10,000 entries, Undo walked back to the exact original
+  document, and one more Undo left it unchanged. One past each limit, the
+  oldest entry was evicted and the walk landed exactly on edit 1. A
+  capacity of 10,001 was refused with `capacity_rejected`.
+  - Keyboard Undo and Redo at full depth measured at most 4.8 ms p95 in
+    Chromium and WebKit and 23 ms in Firefox.
+  - Edits at 10,000 entries cost no more than the first 1,000.
+  - Wasm memory grew from 2 MiB to 8.3 MiB at 10,000 entries.
+  - The 1,000-entry checkpoint (1.37 MB) exported in 27.6–28 / 194–212 / 27–28 ms
+    and restored exactly in 28.8–30 / 144–152 / 29–30 ms (Chromium / Firefox
+    / WebKit). Export at 1,001 entries was refused with `checkpoint_read`.
+  - In Firefox, Undo after typing at 10,000 entries measured 89 ms p95 in
+    one of three runs.
+  - One additional Chromium run crashed the renderer as the one-past phase
+    at 10,000 began; six other Chromium runs passed. The cause is not traced.
+- **Shared Undo window** (`BREDITOR_EDITOR_ROLLOVER_UNDO_WINDOW=1`,
+  [spec](../experiments/editor-browser-rollover/undo-window-limits.spec.mjs)).
+  A peer's edit was undone and redone exactly in the current generation and
+  one seal back, and also after a cold reopen of both writers.
+  - Undo p95 in the current generation was 12.8–16.9 / 71–89 / 16–17 ms.
+  - One seal back it was 57–68 / 203–230 / 58–61 ms.
+  - The cold reopen took 1.2–1.3 / 7.3–7.8 / 1.2–1.3 s.
+  - Two seals back, outside the supported window, Undo was still exact
+    (86–95 / 314–870 / 85–93 ms), also after a reopen.
+
+[Undo capacity record](archive/qualification/2026-12-23-installed-undo-capacity-latency.json)
+[Shared Undo window record](archive/qualification/2026-12-23-installed-shared-undo-window.json)
 
 ### Cold Chrome process reopen from IndexedDB
 

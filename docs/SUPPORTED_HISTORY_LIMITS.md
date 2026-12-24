@@ -41,9 +41,16 @@ incremental frames.
 | Limit | Supported | Hard bound | Beyond the hard bound |
 | --- | --- | --- | --- |
 | One physical log generation | rotates automatically | 4,096 records or 256 MiB | rotation into the next physical generation |
-| Retained log per segment | **200,000 accepted groups or 400 MiB** | 64 physical generations (262,144 records) or 512 MiB WAL | appends are refused (`physical log retained lifetime budget`) and the last durable cut is kept; run the documented segment handover before the supported limit |
+| Retained log per segment | **200,000 accepted groups or 400 MiB** | 64 physical generation files including the room's seed file (258,049 records with small records) or 512 MiB WAL | appends and group admissions are refused (`physical rotation generation or capacity` at the record bound) and the last durable cut is kept; run the documented segment handover before the supported limit |
 | Version catalog | 1,024 versions | 64 MiB | publication refused |
 | Cold start | measured 345 ms and 31 MB RSS for 129 WAL files (1.5 MB) | — | — |
+
+The retained record bound is 258,049 records, not 64 × 4,096 = 262,144,
+because a generation-log room keeps its seed in its own first generation
+file, which uses one of the 64 file slots and leaves 63 full files of 4,096
+records (1 + 63 × 4,096). The record bound and its refusal code are stated
+as measured in PR #868 (owner approved 2026-12-23); the byte bounds were not
+reached in that workload.
 
 Operators read `Room::storage_capacity` (`ServerRoomStorageCapacity`: the
 active and retained record and byte allowances and the remaining rotation
@@ -55,6 +62,12 @@ limit, so the hard bound is never part of normal operation.
 
 - `docs/archive/qualification/2026-11-23-installed-chrome-shared-journal-boundary.json`:
   original journal refusal at round 109 (16 MiB).
+- [`2026-12-23-installed-shared-undo-window.json`](archive/qualification/2026-12-23-installed-shared-undo-window.json):
+  Undo and Redo of a peer's edit timed in the current generation, one seal
+  back and after a cold reopen, and one more seal back (outside the supported
+  window), in Chromium, Firefox and WebKit
+  ([spec](../experiments/editor-browser-rollover/undo-window-limits.spec.mjs),
+  [summary](SIZE_BUDGETS.md#local-undo-capacity-and-shared-undo-window)).
 - `docs/archive/qualification/2026-11-23-installed-chrome-shared-journal-rollover.json`
   and `-journal-two-seals.json`: Undo/Redo and an offline edit across two
   seals.
@@ -105,8 +118,9 @@ limit, so the hard bound is never part of normal operation.
   200,000-group threshold, where the room reported 58,100 records remaining.
   The room's first generation file holds only its seed and uses one of the 64
   file slots, so the segment's capacity report and its refusal both came at
-  258,049 records (1 + 63 × 4,096), not 262,144. That append, and a group
-  admission, were refused with `physical rotation generation or capacity`.
+  258,049 records (1 + 63 × 4,096), the bound stated in the table above.
+  That append, and a group admission, were refused with
+  `physical rotation generation or capacity`.
   Nothing was appended, and the segment reopened at its last durable cut in
   294 s (measured before the relay group-staging change in PR #867). The byte thresholds were not reached: with small records the 64
   files held about 90 MB.

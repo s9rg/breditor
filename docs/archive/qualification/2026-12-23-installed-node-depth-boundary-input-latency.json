@@ -1,0 +1,1440 @@
+{
+ "format": "breditor/installed-node-depth-boundary-input-latency",
+ "formatVersion": 1,
+ "measuredAt": "2026-12-23",
+ "scope": [
+  "One serialized run per engine in rich language 2. The document loads with 60 nested blockquotes around one paragraph, so its text leaf is at node depth 62, the deepest flow text Document V2 JSON admits (see findings). Two wrapBlockquote commands then put the measured text leaf at node depth 64, the supported limit, with 62 nested blockquotes.",
+  "Rerun of the 2026-12-22 workload after the PR #840 fixes, from an installed SDK that also carries the 2026-12-22 changed-run re-rendering. The workload asserts the fixed behaviour: wrapping past depth 64 is refused with breditor_rich.document_limit and leaves the document unchanged, the typing checkpoint and the editor's own depth-64 view().documentJson both reopen exactly, and a depth-65 document is refused with document_limit.",
+  "Three runs per engine, each in a fresh Playwright-managed browser, serialized under the shared measurement lock. One warm-up and three timed samples per action (nearest-rank p95 is the highest sample)."
+ ],
+ "supersedes": "/Users/s/code/breditor/.claude/worktrees/agent-a9d54b12fd6796192/docs/archive/qualification/2026-12-22-installed-node-depth-boundary-input-latency.json",
+ "measurementSource": {
+  "commit": "be6531918",
+  "note": "Workload files at commit be6531918 on branch claude/limit-coverage-refresh (based on main after PR #868). The installed SDK under test was built before the last two spec-only commits; neither changes SDK code."
+ },
+ "sdk": {
+  "source": {
+   "commit": "05032a16a35c2aa9b790d2e8f83a22fabb898d85",
+   "dirty": true,
+   "sha256": "d4cae19115f6f10e05627e7d0a899dbd1fc1feeb3d1dec5cc431056a130bfbd2",
+   "files": 11072,
+   "bytes": 105226791
+  },
+  "sourceNote": "Built locally with BREDITOR_EDITOR_ROLLOVER=1 node scripts/check-editor-package.mjs from 05032a16 (the workload commit before its rebase onto PR #868, identical workload files as 89d91359); dirty only by the untracked coverage map and checker, which are not part of the SDK.",
+  "installed": {
+   "receiptSha256": "16b9dabe26358835e05ed1b7897e3342f5753a918a4503e1c5ed1d648f5de895",
+   "archives": [
+    {
+     "name": "@breditor/browser",
+     "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+     "sha256": "17056ca0d4c7e1ea8ebab289af5f439c8edf94d7f82354a67c7cb181dcd99843"
+    },
+    {
+     "name": "@breditor/experimental-rich-content",
+     "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+     "sha256": "105e6b0e12740bc695bd01f8432265955fd15eaccaa3343cd4cea1aa6123919d"
+    },
+    {
+     "name": "@breditor/collaboration",
+     "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+     "sha256": "eecb567d3d9977c4cf27fcc1f998f868fab55ab9e0e120460d7cd37fa723c232"
+    },
+    {
+     "name": "@breditor/editor",
+     "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+     "sha256": "dc163b00754eee5d790de4f4b26be53bd03117069307d418dcc37d973b95644b"
+    }
+   ],
+   "localWasmSha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94",
+   "productionBundleSha256": "3cac4e8ab43844a31803afc007b927321f798d488a3ac684778c65dc5f79e36f"
+  }
+ },
+ "host": {
+  "platform": "darwin",
+  "architecture": "arm64",
+  "cpu": "Apple M1 Pro",
+  "logicalCpus": 10,
+  "memoryBytes": 34359738368,
+  "osProduct": "macOS 26.6.2 (25G83)",
+  "osRelease": "25.6.0",
+  "sharedHost": "Other agents' builds and browser runs shared this host. Each run held the shared measurement lock (no other agent's timing run) but no build slot, so other agents' cargo builds could still run; load averages are kept per engine."
+ },
+ "browsers": "Playwright-managed engines pinned by node_modules/playwright-core/browsers.json (Playwright 1.62.1), fresh contexts, no user profile",
+ "fixture": {
+  "rows": [
+   {
+    "loadedTextDepth": 62,
+    "blockquoteLevelsLoaded": 60,
+    "blockquoteLevelsMeasured": 62,
+    "nodeDepth": 64,
+    "documentBytes": 8702,
+    "documentSha256": "cdf130abf45855d963996621750a3f218b6d874eaa9317fe9a3d3934a4d522e1"
+   }
+  ],
+  "warmupPerAction": 1,
+  "samplesPerAction": 3
+ },
+ "summaryByEngine": {
+  "chromium": {
+   "runs": 3,
+   "browser": "151.0.7922.34",
+   "openMs": "5.7-5.8",
+   "typingP95Ms": "2.4-2.5",
+   "undoTypingP95Ms": "1.9-2.1",
+   "pasteP95Ms": "3.1-3.3",
+   "undoPasteP95Ms": "2-2.8",
+   "boundaryChecks": [
+    "{\"depth\": {\"checkpointReopen\": \"exact\", \"depth65DocumentLoad\": \"breditor_rich.document_limit\", \"documentJsonReopen\": \"exact\", \"unchanged\": true, \"wrapCode\": \"breditor_rich.document_limit\"}}"
+   ],
+   "limitRefusals": [
+    "null"
+   ]
+  },
+  "firefox": {
+   "runs": 3,
+   "browser": "153.0",
+   "openMs": "12-13",
+   "typingP95Ms": "6-9",
+   "undoTypingP95Ms": "5-11",
+   "pasteP95Ms": "6-8",
+   "undoPasteP95Ms": "5-9",
+   "boundaryChecks": [
+    "{\"depth\": {\"checkpointReopen\": \"exact\", \"depth65DocumentLoad\": \"breditor_rich.document_limit\", \"documentJsonReopen\": \"exact\", \"unchanged\": true, \"wrapCode\": \"breditor_rich.document_limit\"}}"
+   ],
+   "limitRefusals": [
+    "null"
+   ]
+  },
+  "webkit": {
+   "runs": 3,
+   "browser": "26.5",
+   "openMs": "10",
+   "typingP95Ms": "3-4",
+   "undoTypingP95Ms": "2-3",
+   "pasteP95Ms": "3-5",
+   "undoPasteP95Ms": "3-4",
+   "boundaryChecks": [
+    "{\"depth\": {\"checkpointReopen\": \"exact\", \"depth65DocumentLoad\": \"breditor_rich.document_limit\", \"documentJsonReopen\": \"exact\", \"unchanged\": true, \"wrapCode\": \"breditor_rich.document_limit\"}}"
+   ],
+   "limitRefusals": [
+    "null"
+   ]
+  }
+ },
+ "observations": [
+  {
+   "run": "rerun-depth",
+   "engine": "chromium",
+   "exit": 0,
+   "logSha256": "5298cb7a74bcc637493b29c4fc548d87bb8c4f7ce92e2767807ce21de9ceb800",
+   "result": {
+    "format": "breditor/installed-node-depth-boundary-input-latency",
+    "formatVersion": 1,
+    "browser": "151.0.7922.34",
+    "platform": "darwin",
+    "arch": "arm64",
+    "engine": "chromium",
+    "host": {
+     "cpu": "Apple M1 Pro",
+     "logicalCpus": 10,
+     "memoryBytes": 34359738368,
+     "osRelease": "25.6.0",
+     "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000"
+    },
+    "pageReadyMs": 342.30662499999994,
+    "pasteBytes": 1000,
+    "wasmSha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94",
+    "served": [
+     {
+      "path": "/",
+      "sha256": "aa52939ae1a76cfbe0f1c5f2e866dea2efdded37e3a8489715f84bd3ca4f3277"
+     },
+     {
+      "path": "/assets/local-DKmrO-Wp.js",
+      "sha256": "641409666625b5f528ea9a4df9868430668b43c512bc83133a12fe231fb66c3f"
+     },
+     {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+     },
+     {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+     },
+     {
+      "path": "/assets/store-hlWKSkIU.js",
+      "sha256": "2768854e990b3a27ac432affed5c29e06c27e386cfeaa9948be0113aed92389e"
+     },
+     {
+      "path": "/assets/local-Cwwd8L4W.js",
+      "sha256": "b6e20c1c63d3fcfd957e17479b9cd140262c6a64a26539583a2a1adfdfefba5c"
+     },
+     {
+      "path": "/assets/inspect_raster-CK68MIiZ.js",
+      "sha256": "f5d84a589827535a0ea96fc5f23753e54f298d0b338e7a01501eb251a2e96ae4"
+     },
+     {
+      "path": "/assets/local_document-DgiDW7t0.js",
+      "sha256": "d594d4c55c17b5a10b65f905bd2799203d523fbd2e0aa2bfbd0f6967a528670b"
+     },
+     {
+      "path": "/assets/uploadcare_image_picker-CaC5oSuJ.js",
+      "sha256": "62e3c5f6a7c83b08e1fcb1e1f5116fc08762089ccc9b0da6c7e3322e0d4d3626"
+     },
+     {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+     },
+     {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+     },
+     {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+     },
+     {
+      "path": "/assets/collaboration-DN0clCc1.js",
+      "sha256": "8990dbed9d563ada17f91f13c5884a08f2d4092daf77fce32256a71d5314be81"
+     },
+     {
+      "path": "/assets/consumer-DT01-q08.js",
+      "sha256": "aff17960af82ffccd07caba11261aacb26bf05c1d6ba329363d9d7280672c55f"
+     },
+     {
+      "path": "/assets/shared_session-BPHOQgvd.js",
+      "sha256": "e0ff057bb1c47c26c1c8bedc3a9e55b0a3ebfad7b8bd197ca45bf5837f16629a"
+     },
+     {
+      "path": "/assets/crash_watch-D1AdFalY.js",
+      "sha256": "3f15e3f92643ab22c686ff7e76055a755289e7e1399adf8878b3a813ea9bf9bb"
+     },
+     {
+      "path": "/assets/breditor_wasm-BctF4XYx.js",
+      "sha256": "2ead2e6806d2b74c3fca9232b39cebf696a7ee752c8cebee40de3a9261967b6c"
+     },
+     {
+      "path": "/assets/breditor_wasm-CzVmjkKW.js",
+      "sha256": "d29da39d41214722be579d10e9bb7d63f487fd9840356344a2c8f52adf05e212"
+     },
+     {
+      "path": "/assets/breditor_wasm_bg-RYZpd4uC.wasm",
+      "sha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94"
+     }
+    ],
+    "rows": [
+     {
+      "loadedTextDepth": 62,
+      "blockquoteLevelsLoaded": 60,
+      "blockquoteLevelsMeasured": 62,
+      "nodeDepth": 64,
+      "wrapCommandsMs": 5.900000095367432,
+      "documentBytes": 8702,
+      "documentSha256": "cdf130abf45855d963996621750a3f218b6d874eaa9317fe9a3d3934a4d522e1",
+      "openMs": 5.800000190734863,
+      "metrics": {
+       "typing": {
+        "samples": 3,
+        "p50": 2.4000000953674316,
+        "p95": 2.5
+       },
+       "undoTyping": {
+        "samples": 3,
+        "p50": 1.5999999046325684,
+        "p95": 2.0999999046325684
+       },
+       "paste": {
+        "samples": 3,
+        "p50": 3.0999999046325684,
+        "p95": 3.1000003814697266
+       },
+       "undoPaste": {
+        "samples": 3,
+        "p50": 2,
+        "p95": 2.799999713897705
+       }
+      },
+      "boundaryChecks": {
+       "depth": {
+        "wrapCode": "breditor_rich.document_limit",
+        "unchanged": true,
+        "checkpointReopen": "exact",
+        "documentJsonReopen": "exact",
+        "depth65DocumentLoad": "breditor_rich.document_limit"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "run": "rerun-depth",
+   "engine": "firefox",
+   "exit": 0,
+   "logSha256": "b5eea852b928be04b712f7ea68e56f8d2bb6495f1b6395f521ed5aa109cb155f",
+   "result": {
+    "format": "breditor/installed-node-depth-boundary-input-latency",
+    "formatVersion": 1,
+    "browser": "153.0",
+    "platform": "darwin",
+    "arch": "arm64",
+    "engine": "firefox",
+    "host": {
+     "cpu": "Apple M1 Pro",
+     "logicalCpus": 10,
+     "memoryBytes": 34359738368,
+     "osRelease": "25.6.0",
+     "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000"
+    },
+    "pageReadyMs": 762.7024589999999,
+    "pasteBytes": 1000,
+    "wasmSha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94",
+    "served": [
+     {
+      "path": "/",
+      "sha256": "aa52939ae1a76cfbe0f1c5f2e866dea2efdded37e3a8489715f84bd3ca4f3277"
+     },
+     {
+      "path": "/assets/local-DKmrO-Wp.js",
+      "sha256": "641409666625b5f528ea9a4df9868430668b43c512bc83133a12fe231fb66c3f"
+     },
+     {
+      "path": "/assets/inspect_raster-CK68MIiZ.js",
+      "sha256": "f5d84a589827535a0ea96fc5f23753e54f298d0b338e7a01501eb251a2e96ae4"
+     },
+     {
+      "path": "/assets/store-hlWKSkIU.js",
+      "sha256": "2768854e990b3a27ac432affed5c29e06c27e386cfeaa9948be0113aed92389e"
+     },
+     {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+     },
+     {
+      "path": "/assets/shared_session-BPHOQgvd.js",
+      "sha256": "e0ff057bb1c47c26c1c8bedc3a9e55b0a3ebfad7b8bd197ca45bf5837f16629a"
+     },
+     {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+     },
+     {
+      "path": "/assets/collaboration-DN0clCc1.js",
+      "sha256": "8990dbed9d563ada17f91f13c5884a08f2d4092daf77fce32256a71d5314be81"
+     },
+     {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+     },
+     {
+      "path": "/assets/local-Cwwd8L4W.js",
+      "sha256": "b6e20c1c63d3fcfd957e17479b9cd140262c6a64a26539583a2a1adfdfefba5c"
+     },
+     {
+      "path": "/assets/crash_watch-D1AdFalY.js",
+      "sha256": "3f15e3f92643ab22c686ff7e76055a755289e7e1399adf8878b3a813ea9bf9bb"
+     },
+     {
+      "path": "/assets/local_document-DgiDW7t0.js",
+      "sha256": "d594d4c55c17b5a10b65f905bd2799203d523fbd2e0aa2bfbd0f6967a528670b"
+     },
+     {
+      "path": "/assets/uploadcare_image_picker-CaC5oSuJ.js",
+      "sha256": "62e3c5f6a7c83b08e1fcb1e1f5116fc08762089ccc9b0da6c7e3322e0d4d3626"
+     },
+     {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+     },
+     {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+     },
+     {
+      "path": "/assets/consumer-DT01-q08.js",
+      "sha256": "aff17960af82ffccd07caba11261aacb26bf05c1d6ba329363d9d7280672c55f"
+     },
+     {
+      "path": "/assets/breditor_wasm-CzVmjkKW.js",
+      "sha256": "d29da39d41214722be579d10e9bb7d63f487fd9840356344a2c8f52adf05e212"
+     },
+     {
+      "path": "/assets/breditor_wasm-BctF4XYx.js",
+      "sha256": "2ead2e6806d2b74c3fca9232b39cebf696a7ee752c8cebee40de3a9261967b6c"
+     },
+     {
+      "path": "/assets/breditor_wasm_bg-RYZpd4uC.wasm",
+      "sha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94"
+     }
+    ],
+    "rows": [
+     {
+      "loadedTextDepth": 62,
+      "blockquoteLevelsLoaded": 60,
+      "blockquoteLevelsMeasured": 62,
+      "nodeDepth": 64,
+      "wrapCommandsMs": 8,
+      "documentBytes": 8702,
+      "documentSha256": "cdf130abf45855d963996621750a3f218b6d874eaa9317fe9a3d3934a4d522e1",
+      "openMs": 13,
+      "metrics": {
+       "typing": {
+        "samples": 3,
+        "p50": 6,
+        "p95": 9
+       },
+       "undoTyping": {
+        "samples": 3,
+        "p50": 5,
+        "p95": 11
+       },
+       "paste": {
+        "samples": 3,
+        "p50": 7,
+        "p95": 8
+       },
+       "undoPaste": {
+        "samples": 3,
+        "p50": 6,
+        "p95": 9
+       }
+      },
+      "boundaryChecks": {
+       "depth": {
+        "wrapCode": "breditor_rich.document_limit",
+        "unchanged": true,
+        "checkpointReopen": "exact",
+        "documentJsonReopen": "exact",
+        "depth65DocumentLoad": "breditor_rich.document_limit"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "run": "rerun-depth",
+   "engine": "webkit",
+   "exit": 0,
+   "logSha256": "32483dd60044726ff8332d109c3ff9fe100c57a5781a0fcfab1bab5b6bf12098",
+   "result": {
+    "format": "breditor/installed-node-depth-boundary-input-latency",
+    "formatVersion": 1,
+    "browser": "26.5",
+    "platform": "darwin",
+    "arch": "arm64",
+    "engine": "webkit",
+    "host": {
+     "cpu": "Apple M1 Pro",
+     "logicalCpus": 10,
+     "memoryBytes": 34359738368,
+     "osRelease": "25.6.0",
+     "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000"
+    },
+    "pageReadyMs": 344.86583300000007,
+    "pasteBytes": 1000,
+    "wasmSha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94",
+    "served": [
+     {
+      "path": "/",
+      "sha256": "aa52939ae1a76cfbe0f1c5f2e866dea2efdded37e3a8489715f84bd3ca4f3277"
+     },
+     {
+      "path": "/assets/local-DKmrO-Wp.js",
+      "sha256": "641409666625b5f528ea9a4df9868430668b43c512bc83133a12fe231fb66c3f"
+     },
+     {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+     },
+     {
+      "path": "/assets/store-hlWKSkIU.js",
+      "sha256": "2768854e990b3a27ac432affed5c29e06c27e386cfeaa9948be0113aed92389e"
+     },
+     {
+      "path": "/assets/inspect_raster-CK68MIiZ.js",
+      "sha256": "f5d84a589827535a0ea96fc5f23753e54f298d0b338e7a01501eb251a2e96ae4"
+     },
+     {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+     },
+     {
+      "path": "/assets/shared_session-BPHOQgvd.js",
+      "sha256": "e0ff057bb1c47c26c1c8bedc3a9e55b0a3ebfad7b8bd197ca45bf5837f16629a"
+     },
+     {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+     },
+     {
+      "path": "/assets/collaboration-DN0clCc1.js",
+      "sha256": "8990dbed9d563ada17f91f13c5884a08f2d4092daf77fce32256a71d5314be81"
+     },
+     {
+      "path": "/assets/local-Cwwd8L4W.js",
+      "sha256": "b6e20c1c63d3fcfd957e17479b9cd140262c6a64a26539583a2a1adfdfefba5c"
+     },
+     {
+      "path": "/assets/crash_watch-D1AdFalY.js",
+      "sha256": "3f15e3f92643ab22c686ff7e76055a755289e7e1399adf8878b3a813ea9bf9bb"
+     },
+     {
+      "path": "/assets/local_document-DgiDW7t0.js",
+      "sha256": "d594d4c55c17b5a10b65f905bd2799203d523fbd2e0aa2bfbd0f6967a528670b"
+     },
+     {
+      "path": "/assets/uploadcare_image_picker-CaC5oSuJ.js",
+      "sha256": "62e3c5f6a7c83b08e1fcb1e1f5116fc08762089ccc9b0da6c7e3322e0d4d3626"
+     },
+     {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+     },
+     {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+     },
+     {
+      "path": "/assets/consumer-DT01-q08.js",
+      "sha256": "aff17960af82ffccd07caba11261aacb26bf05c1d6ba329363d9d7280672c55f"
+     },
+     {
+      "path": "/assets/breditor_wasm-BctF4XYx.js",
+      "sha256": "2ead2e6806d2b74c3fca9232b39cebf696a7ee752c8cebee40de3a9261967b6c"
+     },
+     {
+      "path": "/assets/breditor_wasm-CzVmjkKW.js",
+      "sha256": "d29da39d41214722be579d10e9bb7d63f487fd9840356344a2c8f52adf05e212"
+     },
+     {
+      "path": "/assets/breditor_wasm_bg-RYZpd4uC.wasm",
+      "sha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94"
+     }
+    ],
+    "rows": [
+     {
+      "loadedTextDepth": 62,
+      "blockquoteLevelsLoaded": 60,
+      "blockquoteLevelsMeasured": 62,
+      "nodeDepth": 64,
+      "wrapCommandsMs": 5,
+      "documentBytes": 8702,
+      "documentSha256": "cdf130abf45855d963996621750a3f218b6d874eaa9317fe9a3d3934a4d522e1",
+      "openMs": 10,
+      "metrics": {
+       "typing": {
+        "samples": 3,
+        "p50": 3,
+        "p95": 3
+       },
+       "undoTyping": {
+        "samples": 3,
+        "p50": 2,
+        "p95": 2
+       },
+       "paste": {
+        "samples": 3,
+        "p50": 3,
+        "p95": 4
+       },
+       "undoPaste": {
+        "samples": 3,
+        "p50": 3,
+        "p95": 3
+       }
+      },
+      "boundaryChecks": {
+       "depth": {
+        "wrapCode": "breditor_rich.document_limit",
+        "unchanged": true,
+        "checkpointReopen": "exact",
+        "documentJsonReopen": "exact",
+        "depth65DocumentLoad": "breditor_rich.document_limit"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "run": "rerun2-depth",
+   "engine": "chromium",
+   "exit": 0,
+   "logSha256": "d1132d181ce1adc8f251e7edd54adf19ae08b358c386da61777f0cec197b8fe9",
+   "result": {
+    "format": "breditor/installed-node-depth-boundary-input-latency",
+    "formatVersion": 1,
+    "browser": "151.0.7922.34",
+    "platform": "darwin",
+    "arch": "arm64",
+    "engine": "chromium",
+    "host": {
+     "cpu": "Apple M1 Pro",
+     "logicalCpus": 10,
+     "memoryBytes": 34359738368,
+     "osRelease": "25.6.0",
+     "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000"
+    },
+    "pageReadyMs": 287.21079199999997,
+    "pasteBytes": 1000,
+    "wasmSha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94",
+    "served": [
+     {
+      "path": "/",
+      "sha256": "aa52939ae1a76cfbe0f1c5f2e866dea2efdded37e3a8489715f84bd3ca4f3277"
+     },
+     {
+      "path": "/assets/local-DKmrO-Wp.js",
+      "sha256": "641409666625b5f528ea9a4df9868430668b43c512bc83133a12fe231fb66c3f"
+     },
+     {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+     },
+     {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+     },
+     {
+      "path": "/assets/store-hlWKSkIU.js",
+      "sha256": "2768854e990b3a27ac432affed5c29e06c27e386cfeaa9948be0113aed92389e"
+     },
+     {
+      "path": "/assets/inspect_raster-CK68MIiZ.js",
+      "sha256": "f5d84a589827535a0ea96fc5f23753e54f298d0b338e7a01501eb251a2e96ae4"
+     },
+     {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+     },
+     {
+      "path": "/assets/local_document-DgiDW7t0.js",
+      "sha256": "d594d4c55c17b5a10b65f905bd2799203d523fbd2e0aa2bfbd0f6967a528670b"
+     },
+     {
+      "path": "/assets/crash_watch-D1AdFalY.js",
+      "sha256": "3f15e3f92643ab22c686ff7e76055a755289e7e1399adf8878b3a813ea9bf9bb"
+     },
+     {
+      "path": "/assets/local-Cwwd8L4W.js",
+      "sha256": "b6e20c1c63d3fcfd957e17479b9cd140262c6a64a26539583a2a1adfdfefba5c"
+     },
+     {
+      "path": "/assets/uploadcare_image_picker-CaC5oSuJ.js",
+      "sha256": "62e3c5f6a7c83b08e1fcb1e1f5116fc08762089ccc9b0da6c7e3322e0d4d3626"
+     },
+     {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+     },
+     {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+     },
+     {
+      "path": "/assets/consumer-DT01-q08.js",
+      "sha256": "aff17960af82ffccd07caba11261aacb26bf05c1d6ba329363d9d7280672c55f"
+     },
+     {
+      "path": "/assets/shared_session-BPHOQgvd.js",
+      "sha256": "e0ff057bb1c47c26c1c8bedc3a9e55b0a3ebfad7b8bd197ca45bf5837f16629a"
+     },
+     {
+      "path": "/assets/collaboration-DN0clCc1.js",
+      "sha256": "8990dbed9d563ada17f91f13c5884a08f2d4092daf77fce32256a71d5314be81"
+     },
+     {
+      "path": "/assets/breditor_wasm-BctF4XYx.js",
+      "sha256": "2ead2e6806d2b74c3fca9232b39cebf696a7ee752c8cebee40de3a9261967b6c"
+     },
+     {
+      "path": "/assets/breditor_wasm-CzVmjkKW.js",
+      "sha256": "d29da39d41214722be579d10e9bb7d63f487fd9840356344a2c8f52adf05e212"
+     },
+     {
+      "path": "/assets/breditor_wasm_bg-RYZpd4uC.wasm",
+      "sha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94"
+     }
+    ],
+    "rows": [
+     {
+      "loadedTextDepth": 62,
+      "blockquoteLevelsLoaded": 60,
+      "blockquoteLevelsMeasured": 62,
+      "nodeDepth": 64,
+      "wrapCommandsMs": 5.199999809265137,
+      "documentBytes": 8702,
+      "documentSha256": "cdf130abf45855d963996621750a3f218b6d874eaa9317fe9a3d3934a4d522e1",
+      "openMs": 5.700000286102295,
+      "metrics": {
+       "typing": {
+        "samples": 3,
+        "p50": 1.8999996185302734,
+        "p95": 2.4000000953674316
+       },
+       "undoTyping": {
+        "samples": 3,
+        "p50": 1.5999999046325684,
+        "p95": 1.9000000953674316
+       },
+       "paste": {
+        "samples": 3,
+        "p50": 3,
+        "p95": 3.1999998092651367
+       },
+       "undoPaste": {
+        "samples": 3,
+        "p50": 1.9000000953674316,
+        "p95": 2.4000000953674316
+       }
+      },
+      "boundaryChecks": {
+       "depth": {
+        "wrapCode": "breditor_rich.document_limit",
+        "unchanged": true,
+        "checkpointReopen": "exact",
+        "documentJsonReopen": "exact",
+        "depth65DocumentLoad": "breditor_rich.document_limit"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "run": "rerun2-depth",
+   "engine": "firefox",
+   "exit": 0,
+   "logSha256": "c9061b28f707202a81084f25f42c750f8edcd8e181aad56685433555a1fae1ee",
+   "result": {
+    "format": "breditor/installed-node-depth-boundary-input-latency",
+    "formatVersion": 1,
+    "browser": "153.0",
+    "platform": "darwin",
+    "arch": "arm64",
+    "engine": "firefox",
+    "host": {
+     "cpu": "Apple M1 Pro",
+     "logicalCpus": 10,
+     "memoryBytes": 34359738368,
+     "osRelease": "25.6.0",
+     "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000"
+    },
+    "pageReadyMs": 692.106792,
+    "pasteBytes": 1000,
+    "wasmSha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94",
+    "served": [
+     {
+      "path": "/",
+      "sha256": "aa52939ae1a76cfbe0f1c5f2e866dea2efdded37e3a8489715f84bd3ca4f3277"
+     },
+     {
+      "path": "/assets/local-DKmrO-Wp.js",
+      "sha256": "641409666625b5f528ea9a4df9868430668b43c512bc83133a12fe231fb66c3f"
+     },
+     {
+      "path": "/assets/inspect_raster-CK68MIiZ.js",
+      "sha256": "f5d84a589827535a0ea96fc5f23753e54f298d0b338e7a01501eb251a2e96ae4"
+     },
+     {
+      "path": "/assets/collaboration-DN0clCc1.js",
+      "sha256": "8990dbed9d563ada17f91f13c5884a08f2d4092daf77fce32256a71d5314be81"
+     },
+     {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+     },
+     {
+      "path": "/assets/store-hlWKSkIU.js",
+      "sha256": "2768854e990b3a27ac432affed5c29e06c27e386cfeaa9948be0113aed92389e"
+     },
+     {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+     },
+     {
+      "path": "/assets/shared_session-BPHOQgvd.js",
+      "sha256": "e0ff057bb1c47c26c1c8bedc3a9e55b0a3ebfad7b8bd197ca45bf5837f16629a"
+     },
+     {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+     },
+     {
+      "path": "/assets/local_document-DgiDW7t0.js",
+      "sha256": "d594d4c55c17b5a10b65f905bd2799203d523fbd2e0aa2bfbd0f6967a528670b"
+     },
+     {
+      "path": "/assets/local-Cwwd8L4W.js",
+      "sha256": "b6e20c1c63d3fcfd957e17479b9cd140262c6a64a26539583a2a1adfdfefba5c"
+     },
+     {
+      "path": "/assets/crash_watch-D1AdFalY.js",
+      "sha256": "3f15e3f92643ab22c686ff7e76055a755289e7e1399adf8878b3a813ea9bf9bb"
+     },
+     {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+     },
+     {
+      "path": "/assets/uploadcare_image_picker-CaC5oSuJ.js",
+      "sha256": "62e3c5f6a7c83b08e1fcb1e1f5116fc08762089ccc9b0da6c7e3322e0d4d3626"
+     },
+     {
+      "path": "/assets/consumer-DT01-q08.js",
+      "sha256": "aff17960af82ffccd07caba11261aacb26bf05c1d6ba329363d9d7280672c55f"
+     },
+     {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+     },
+     {
+      "path": "/assets/breditor_wasm-BctF4XYx.js",
+      "sha256": "2ead2e6806d2b74c3fca9232b39cebf696a7ee752c8cebee40de3a9261967b6c"
+     },
+     {
+      "path": "/assets/breditor_wasm-CzVmjkKW.js",
+      "sha256": "d29da39d41214722be579d10e9bb7d63f487fd9840356344a2c8f52adf05e212"
+     },
+     {
+      "path": "/assets/breditor_wasm_bg-RYZpd4uC.wasm",
+      "sha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94"
+     }
+    ],
+    "rows": [
+     {
+      "loadedTextDepth": 62,
+      "blockquoteLevelsLoaded": 60,
+      "blockquoteLevelsMeasured": 62,
+      "nodeDepth": 64,
+      "wrapCommandsMs": 7,
+      "documentBytes": 8702,
+      "documentSha256": "cdf130abf45855d963996621750a3f218b6d874eaa9317fe9a3d3934a4d522e1",
+      "openMs": 12,
+      "metrics": {
+       "typing": {
+        "samples": 3,
+        "p50": 5,
+        "p95": 6
+       },
+       "undoTyping": {
+        "samples": 3,
+        "p50": 5,
+        "p95": 5
+       },
+       "paste": {
+        "samples": 3,
+        "p50": 6,
+        "p95": 6
+       },
+       "undoPaste": {
+        "samples": 3,
+        "p50": 5,
+        "p95": 5
+       }
+      },
+      "boundaryChecks": {
+       "depth": {
+        "wrapCode": "breditor_rich.document_limit",
+        "unchanged": true,
+        "checkpointReopen": "exact",
+        "documentJsonReopen": "exact",
+        "depth65DocumentLoad": "breditor_rich.document_limit"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "run": "rerun2-depth",
+   "engine": "webkit",
+   "exit": 0,
+   "logSha256": "0b6398fa9dac9ec46c5377032e76b6ea616ad9e8f70e730e864512fe53174534",
+   "result": {
+    "format": "breditor/installed-node-depth-boundary-input-latency",
+    "formatVersion": 1,
+    "browser": "26.5",
+    "platform": "darwin",
+    "arch": "arm64",
+    "engine": "webkit",
+    "host": {
+     "cpu": "Apple M1 Pro",
+     "logicalCpus": 10,
+     "memoryBytes": 34359738368,
+     "osRelease": "25.6.0",
+     "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000"
+    },
+    "pageReadyMs": 423.07454099999995,
+    "pasteBytes": 1000,
+    "wasmSha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94",
+    "served": [
+     {
+      "path": "/",
+      "sha256": "aa52939ae1a76cfbe0f1c5f2e866dea2efdded37e3a8489715f84bd3ca4f3277"
+     },
+     {
+      "path": "/assets/local-DKmrO-Wp.js",
+      "sha256": "641409666625b5f528ea9a4df9868430668b43c512bc83133a12fe231fb66c3f"
+     },
+     {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+     },
+     {
+      "path": "/assets/collaboration-DN0clCc1.js",
+      "sha256": "8990dbed9d563ada17f91f13c5884a08f2d4092daf77fce32256a71d5314be81"
+     },
+     {
+      "path": "/assets/store-hlWKSkIU.js",
+      "sha256": "2768854e990b3a27ac432affed5c29e06c27e386cfeaa9948be0113aed92389e"
+     },
+     {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+     },
+     {
+      "path": "/assets/inspect_raster-CK68MIiZ.js",
+      "sha256": "f5d84a589827535a0ea96fc5f23753e54f298d0b338e7a01501eb251a2e96ae4"
+     },
+     {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+     },
+     {
+      "path": "/assets/shared_session-BPHOQgvd.js",
+      "sha256": "e0ff057bb1c47c26c1c8bedc3a9e55b0a3ebfad7b8bd197ca45bf5837f16629a"
+     },
+     {
+      "path": "/assets/local-Cwwd8L4W.js",
+      "sha256": "b6e20c1c63d3fcfd957e17479b9cd140262c6a64a26539583a2a1adfdfefba5c"
+     },
+     {
+      "path": "/assets/crash_watch-D1AdFalY.js",
+      "sha256": "3f15e3f92643ab22c686ff7e76055a755289e7e1399adf8878b3a813ea9bf9bb"
+     },
+     {
+      "path": "/assets/local_document-DgiDW7t0.js",
+      "sha256": "d594d4c55c17b5a10b65f905bd2799203d523fbd2e0aa2bfbd0f6967a528670b"
+     },
+     {
+      "path": "/assets/uploadcare_image_picker-CaC5oSuJ.js",
+      "sha256": "62e3c5f6a7c83b08e1fcb1e1f5116fc08762089ccc9b0da6c7e3322e0d4d3626"
+     },
+     {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+     },
+     {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+     },
+     {
+      "path": "/assets/consumer-DT01-q08.js",
+      "sha256": "aff17960af82ffccd07caba11261aacb26bf05c1d6ba329363d9d7280672c55f"
+     },
+     {
+      "path": "/assets/breditor_wasm-BctF4XYx.js",
+      "sha256": "2ead2e6806d2b74c3fca9232b39cebf696a7ee752c8cebee40de3a9261967b6c"
+     },
+     {
+      "path": "/assets/breditor_wasm-CzVmjkKW.js",
+      "sha256": "d29da39d41214722be579d10e9bb7d63f487fd9840356344a2c8f52adf05e212"
+     },
+     {
+      "path": "/assets/breditor_wasm_bg-RYZpd4uC.wasm",
+      "sha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94"
+     }
+    ],
+    "rows": [
+     {
+      "loadedTextDepth": 62,
+      "blockquoteLevelsLoaded": 60,
+      "blockquoteLevelsMeasured": 62,
+      "nodeDepth": 64,
+      "wrapCommandsMs": 6,
+      "documentBytes": 8702,
+      "documentSha256": "cdf130abf45855d963996621750a3f218b6d874eaa9317fe9a3d3934a4d522e1",
+      "openMs": 10,
+      "metrics": {
+       "typing": {
+        "samples": 3,
+        "p50": 3,
+        "p95": 3
+       },
+       "undoTyping": {
+        "samples": 3,
+        "p50": 2,
+        "p95": 2
+       },
+       "paste": {
+        "samples": 3,
+        "p50": 3,
+        "p95": 3
+       },
+       "undoPaste": {
+        "samples": 3,
+        "p50": 3,
+        "p95": 3
+       }
+      },
+      "boundaryChecks": {
+       "depth": {
+        "wrapCode": "breditor_rich.document_limit",
+        "unchanged": true,
+        "checkpointReopen": "exact",
+        "documentJsonReopen": "exact",
+        "depth65DocumentLoad": "breditor_rich.document_limit"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "run": "rerun3-depth",
+   "engine": "chromium",
+   "exit": 0,
+   "logSha256": "4c7bfd75d5a92496938856fd9217192d34549157e5fc4945e2dc4dd7f5f57316",
+   "result": {
+    "format": "breditor/installed-node-depth-boundary-input-latency",
+    "formatVersion": 1,
+    "browser": "151.0.7922.34",
+    "platform": "darwin",
+    "arch": "arm64",
+    "engine": "chromium",
+    "host": {
+     "cpu": "Apple M1 Pro",
+     "logicalCpus": 10,
+     "memoryBytes": 34359738368,
+     "osRelease": "25.6.0",
+     "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000"
+    },
+    "pageReadyMs": 306.77175,
+    "pasteBytes": 1000,
+    "wasmSha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94",
+    "served": [
+     {
+      "path": "/",
+      "sha256": "aa52939ae1a76cfbe0f1c5f2e866dea2efdded37e3a8489715f84bd3ca4f3277"
+     },
+     {
+      "path": "/assets/local-DKmrO-Wp.js",
+      "sha256": "641409666625b5f528ea9a4df9868430668b43c512bc83133a12fe231fb66c3f"
+     },
+     {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+     },
+     {
+      "path": "/assets/store-hlWKSkIU.js",
+      "sha256": "2768854e990b3a27ac432affed5c29e06c27e386cfeaa9948be0113aed92389e"
+     },
+     {
+      "path": "/assets/inspect_raster-CK68MIiZ.js",
+      "sha256": "f5d84a589827535a0ea96fc5f23753e54f298d0b338e7a01501eb251a2e96ae4"
+     },
+     {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+     },
+     {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+     },
+     {
+      "path": "/assets/local_document-DgiDW7t0.js",
+      "sha256": "d594d4c55c17b5a10b65f905bd2799203d523fbd2e0aa2bfbd0f6967a528670b"
+     },
+     {
+      "path": "/assets/local-Cwwd8L4W.js",
+      "sha256": "b6e20c1c63d3fcfd957e17479b9cd140262c6a64a26539583a2a1adfdfefba5c"
+     },
+     {
+      "path": "/assets/crash_watch-D1AdFalY.js",
+      "sha256": "3f15e3f92643ab22c686ff7e76055a755289e7e1399adf8878b3a813ea9bf9bb"
+     },
+     {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+     },
+     {
+      "path": "/assets/uploadcare_image_picker-CaC5oSuJ.js",
+      "sha256": "62e3c5f6a7c83b08e1fcb1e1f5116fc08762089ccc9b0da6c7e3322e0d4d3626"
+     },
+     {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+     },
+     {
+      "path": "/assets/consumer-DT01-q08.js",
+      "sha256": "aff17960af82ffccd07caba11261aacb26bf05c1d6ba329363d9d7280672c55f"
+     },
+     {
+      "path": "/assets/shared_session-BPHOQgvd.js",
+      "sha256": "e0ff057bb1c47c26c1c8bedc3a9e55b0a3ebfad7b8bd197ca45bf5837f16629a"
+     },
+     {
+      "path": "/assets/collaboration-DN0clCc1.js",
+      "sha256": "8990dbed9d563ada17f91f13c5884a08f2d4092daf77fce32256a71d5314be81"
+     },
+     {
+      "path": "/assets/breditor_wasm-BctF4XYx.js",
+      "sha256": "2ead2e6806d2b74c3fca9232b39cebf696a7ee752c8cebee40de3a9261967b6c"
+     },
+     {
+      "path": "/assets/breditor_wasm-CzVmjkKW.js",
+      "sha256": "d29da39d41214722be579d10e9bb7d63f487fd9840356344a2c8f52adf05e212"
+     },
+     {
+      "path": "/assets/breditor_wasm_bg-RYZpd4uC.wasm",
+      "sha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94"
+     }
+    ],
+    "rows": [
+     {
+      "loadedTextDepth": 62,
+      "blockquoteLevelsLoaded": 60,
+      "blockquoteLevelsMeasured": 62,
+      "nodeDepth": 64,
+      "wrapCommandsMs": 5.5,
+      "documentBytes": 8702,
+      "documentSha256": "cdf130abf45855d963996621750a3f218b6d874eaa9317fe9a3d3934a4d522e1",
+      "openMs": 5.800000190734863,
+      "metrics": {
+       "typing": {
+        "samples": 3,
+        "p50": 2.1999998092651367,
+        "p95": 2.4000000953674316
+       },
+       "undoTyping": {
+        "samples": 3,
+        "p50": 1.5999999046325684,
+        "p95": 1.9000000953674316
+       },
+       "paste": {
+        "samples": 3,
+        "p50": 3,
+        "p95": 3.3000001907348633
+       },
+       "undoPaste": {
+        "samples": 3,
+        "p50": 1.8000001907348633,
+        "p95": 2
+       }
+      },
+      "boundaryChecks": {
+       "depth": {
+        "wrapCode": "breditor_rich.document_limit",
+        "unchanged": true,
+        "checkpointReopen": "exact",
+        "documentJsonReopen": "exact",
+        "depth65DocumentLoad": "breditor_rich.document_limit"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "run": "rerun3-depth",
+   "engine": "firefox",
+   "exit": 0,
+   "logSha256": "009a34d87da8261aa1c8c425051abd7b9ef96aa43b73d2fb157d506d140e06d9",
+   "result": {
+    "format": "breditor/installed-node-depth-boundary-input-latency",
+    "formatVersion": 1,
+    "browser": "153.0",
+    "platform": "darwin",
+    "arch": "arm64",
+    "engine": "firefox",
+    "host": {
+     "cpu": "Apple M1 Pro",
+     "logicalCpus": 10,
+     "memoryBytes": 34359738368,
+     "osRelease": "25.6.0",
+     "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000"
+    },
+    "pageReadyMs": 742.3831250000001,
+    "pasteBytes": 1000,
+    "wasmSha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94",
+    "served": [
+     {
+      "path": "/",
+      "sha256": "aa52939ae1a76cfbe0f1c5f2e866dea2efdded37e3a8489715f84bd3ca4f3277"
+     },
+     {
+      "path": "/assets/local-DKmrO-Wp.js",
+      "sha256": "641409666625b5f528ea9a4df9868430668b43c512bc83133a12fe231fb66c3f"
+     },
+     {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+     },
+     {
+      "path": "/assets/collaboration-DN0clCc1.js",
+      "sha256": "8990dbed9d563ada17f91f13c5884a08f2d4092daf77fce32256a71d5314be81"
+     },
+     {
+      "path": "/assets/store-hlWKSkIU.js",
+      "sha256": "2768854e990b3a27ac432affed5c29e06c27e386cfeaa9948be0113aed92389e"
+     },
+     {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+     },
+     {
+      "path": "/assets/inspect_raster-CK68MIiZ.js",
+      "sha256": "f5d84a589827535a0ea96fc5f23753e54f298d0b338e7a01501eb251a2e96ae4"
+     },
+     {
+      "path": "/assets/crash_watch-D1AdFalY.js",
+      "sha256": "3f15e3f92643ab22c686ff7e76055a755289e7e1399adf8878b3a813ea9bf9bb"
+     },
+     {
+      "path": "/assets/local-Cwwd8L4W.js",
+      "sha256": "b6e20c1c63d3fcfd957e17479b9cd140262c6a64a26539583a2a1adfdfefba5c"
+     },
+     {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+     },
+     {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+     },
+     {
+      "path": "/assets/uploadcare_image_picker-CaC5oSuJ.js",
+      "sha256": "62e3c5f6a7c83b08e1fcb1e1f5116fc08762089ccc9b0da6c7e3322e0d4d3626"
+     },
+     {
+      "path": "/assets/shared_session-BPHOQgvd.js",
+      "sha256": "e0ff057bb1c47c26c1c8bedc3a9e55b0a3ebfad7b8bd197ca45bf5837f16629a"
+     },
+     {
+      "path": "/assets/local_document-DgiDW7t0.js",
+      "sha256": "d594d4c55c17b5a10b65f905bd2799203d523fbd2e0aa2bfbd0f6967a528670b"
+     },
+     {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+     },
+     {
+      "path": "/assets/consumer-DT01-q08.js",
+      "sha256": "aff17960af82ffccd07caba11261aacb26bf05c1d6ba329363d9d7280672c55f"
+     },
+     {
+      "path": "/assets/breditor_wasm-CzVmjkKW.js",
+      "sha256": "d29da39d41214722be579d10e9bb7d63f487fd9840356344a2c8f52adf05e212"
+     },
+     {
+      "path": "/assets/breditor_wasm-BctF4XYx.js",
+      "sha256": "2ead2e6806d2b74c3fca9232b39cebf696a7ee752c8cebee40de3a9261967b6c"
+     },
+     {
+      "path": "/assets/breditor_wasm_bg-RYZpd4uC.wasm",
+      "sha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94"
+     }
+    ],
+    "rows": [
+     {
+      "loadedTextDepth": 62,
+      "blockquoteLevelsLoaded": 60,
+      "blockquoteLevelsMeasured": 62,
+      "nodeDepth": 64,
+      "wrapCommandsMs": 9,
+      "documentBytes": 8702,
+      "documentSha256": "cdf130abf45855d963996621750a3f218b6d874eaa9317fe9a3d3934a4d522e1",
+      "openMs": 13,
+      "metrics": {
+       "typing": {
+        "samples": 3,
+        "p50": 6,
+        "p95": 6
+       },
+       "undoTyping": {
+        "samples": 3,
+        "p50": 4,
+        "p95": 6
+       },
+       "paste": {
+        "samples": 3,
+        "p50": 6,
+        "p95": 6
+       },
+       "undoPaste": {
+        "samples": 3,
+        "p50": 5,
+        "p95": 5
+       }
+      },
+      "boundaryChecks": {
+       "depth": {
+        "wrapCode": "breditor_rich.document_limit",
+        "unchanged": true,
+        "checkpointReopen": "exact",
+        "documentJsonReopen": "exact",
+        "depth65DocumentLoad": "breditor_rich.document_limit"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "run": "rerun3-depth",
+   "engine": "webkit",
+   "exit": 0,
+   "logSha256": "bce7e101012804703fbeb15aed088e99511affbf60c6c336da9838498cdac6a0",
+   "result": {
+    "format": "breditor/installed-node-depth-boundary-input-latency",
+    "formatVersion": 1,
+    "browser": "26.5",
+    "platform": "darwin",
+    "arch": "arm64",
+    "engine": "webkit",
+    "host": {
+     "cpu": "Apple M1 Pro",
+     "logicalCpus": 10,
+     "memoryBytes": 34359738368,
+     "osRelease": "25.6.0",
+     "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000"
+    },
+    "pageReadyMs": 314.61754099999996,
+    "pasteBytes": 1000,
+    "wasmSha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94",
+    "served": [
+     {
+      "path": "/",
+      "sha256": "aa52939ae1a76cfbe0f1c5f2e866dea2efdded37e3a8489715f84bd3ca4f3277"
+     },
+     {
+      "path": "/assets/local-DKmrO-Wp.js",
+      "sha256": "641409666625b5f528ea9a4df9868430668b43c512bc83133a12fe231fb66c3f"
+     },
+     {
+      "path": "/assets/collaboration-DN0clCc1.js",
+      "sha256": "8990dbed9d563ada17f91f13c5884a08f2d4092daf77fce32256a71d5314be81"
+     },
+     {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+     },
+     {
+      "path": "/assets/store-hlWKSkIU.js",
+      "sha256": "2768854e990b3a27ac432affed5c29e06c27e386cfeaa9948be0113aed92389e"
+     },
+     {
+      "path": "/assets/inspect_raster-CK68MIiZ.js",
+      "sha256": "f5d84a589827535a0ea96fc5f23753e54f298d0b338e7a01501eb251a2e96ae4"
+     },
+     {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+     },
+     {
+      "path": "/assets/shared_session-BPHOQgvd.js",
+      "sha256": "e0ff057bb1c47c26c1c8bedc3a9e55b0a3ebfad7b8bd197ca45bf5837f16629a"
+     },
+     {
+      "path": "/assets/crash_watch-D1AdFalY.js",
+      "sha256": "3f15e3f92643ab22c686ff7e76055a755289e7e1399adf8878b3a813ea9bf9bb"
+     },
+     {
+      "path": "/assets/uploadcare_image_picker-CaC5oSuJ.js",
+      "sha256": "62e3c5f6a7c83b08e1fcb1e1f5116fc08762089ccc9b0da6c7e3322e0d4d3626"
+     },
+     {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+     },
+     {
+      "path": "/assets/local_document-DgiDW7t0.js",
+      "sha256": "d594d4c55c17b5a10b65f905bd2799203d523fbd2e0aa2bfbd0f6967a528670b"
+     },
+     {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+     },
+     {
+      "path": "/assets/local-Cwwd8L4W.js",
+      "sha256": "b6e20c1c63d3fcfd957e17479b9cd140262c6a64a26539583a2a1adfdfefba5c"
+     },
+     {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+     },
+     {
+      "path": "/assets/consumer-DT01-q08.js",
+      "sha256": "aff17960af82ffccd07caba11261aacb26bf05c1d6ba329363d9d7280672c55f"
+     },
+     {
+      "path": "/assets/breditor_wasm-BctF4XYx.js",
+      "sha256": "2ead2e6806d2b74c3fca9232b39cebf696a7ee752c8cebee40de3a9261967b6c"
+     },
+     {
+      "path": "/assets/breditor_wasm-CzVmjkKW.js",
+      "sha256": "d29da39d41214722be579d10e9bb7d63f487fd9840356344a2c8f52adf05e212"
+     },
+     {
+      "path": "/assets/breditor_wasm_bg-RYZpd4uC.wasm",
+      "sha256": "4144e93828ab046c1753c07d3d6278af86a69bce7956d5f498120e32cf3a0a94"
+     }
+    ],
+    "rows": [
+     {
+      "loadedTextDepth": 62,
+      "blockquoteLevelsLoaded": 60,
+      "blockquoteLevelsMeasured": 62,
+      "nodeDepth": 64,
+      "wrapCommandsMs": 6,
+      "documentBytes": 8702,
+      "documentSha256": "cdf130abf45855d963996621750a3f218b6d874eaa9317fe9a3d3934a4d522e1",
+      "openMs": 10,
+      "metrics": {
+       "typing": {
+        "samples": 3,
+        "p50": 3,
+        "p95": 4
+       },
+       "undoTyping": {
+        "samples": 3,
+        "p50": 3,
+        "p95": 3
+       },
+       "paste": {
+        "samples": 3,
+        "p50": 5,
+        "p95": 5
+       },
+       "undoPaste": {
+        "samples": 3,
+        "p50": 4,
+        "p95": 4
+       }
+      },
+      "boundaryChecks": {
+       "depth": {
+        "wrapCode": "breditor_rich.document_limit",
+        "unchanged": true,
+        "checkpointReopen": "exact",
+        "documentJsonReopen": "exact",
+        "depth65DocumentLoad": "breditor_rich.document_limit"
+       }
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "failedRuns": [],
+ "findings": [
+  "The PR #840 fix holds in every engine and run. Document V2 loads text at depth 62 and the measured paragraph reaches node depth 64. Wrapping past 64 is refused with breditor_rich.document_limit, leaving the document unchanged. The typing checkpoint and the editor's own depth-64 view().documentJson both reopen exactly, and a depth-65 document is refused with document_limit, which is the documented code.",
+  "Typing, paste and their Undo at depth 64 measured p95 2.4-2.5 / 1.9-2.1 / 3.1-3.3 / 2-2.8 ms in Chromium, 6-9 / 5-11 / 6-8 / 5-9 ms in Firefox and 3-4 / 2-3 / 3-5 / 3-4 ms in WebKit."
+ ],
+ "budgetComparison": {
+  "applicableApprovedBudget": "none at the supported document limits",
+  "referenceBudget": "informative only: the 50 ms paragraph-document budget"
+ }
+}
