@@ -71,7 +71,10 @@ test("the full V6 toolbar fits a 375 px phone and every control is reachable",as
  expect(primary.items.filter(box=>box.width<44||box.height<44||box.left<-0.5||box.right>375.5)).toEqual([]);
  expect(await pageOverflow(page)).toEqual(overflow);
  // The pinned menu button is always visible, after the row.
- const button=await more(page).boundingBox();expect([button.x>=0,button.x+button.width<=375.5,button.width>=44,button.height>=44]).toEqual([true,true,true,true]);
+ // The element's own DOMRect, as for the row above: in Firefox, locator.boundingBox() subtracts single-precision
+ // quad corners (Page.getContentQuads), so a 44 px button can read 44 - 2^-14.
+ const button=await more(page).evaluate(element=>{const rect=element.getBoundingClientRect();return {x:rect.left,width:rect.width,height:rect.height};});
+ expect([button.x>=0,button.x+button.width<=375.5,button.width>=44,button.height>=44]).toEqual([true,true,true,true]);
  // Open every section (Insert in the row, the others in the menu) and collect the controls shown.
  const reached=new Set(primary.items.map(item=>item.id));
  const shown=async()=>(await page.evaluate(()=>[...document.querySelectorAll("main [role=toolbar] .breditor-toolbar-popup [data-rich-control]")]

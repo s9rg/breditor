@@ -1,7 +1,8 @@
 # Email client results
 
 Fill in every `result` cell with `pass`, `fail` or `n/a`. `fail` and `n/a` need a note. `n/a` is only
-allowed for clients marked optional. Keep the table structure; the parser reads it.
+allowed for clients marked optional or waived. Outlook (web, desktop and classic) is waived for V1 by
+owner decision 2026-12-23; check it only if convenient. Keep the table structure; the parser reads it.
 
 Corpus manifest: sha256:<filled in by scripts/build-email-client-corpus.mjs>
 Checked by:
@@ -15,9 +16,9 @@ Date:
 | apple-mail-ios | yes |  |  |
 | gmail-web | yes |  |  |
 | gmail-mobile | yes |  |  |
-| outlook-web | yes |  |  |
-| outlook-desktop | yes |  |  |
-| outlook-classic-windows | optional |  |  |
+| outlook-web | waived |  |  |
+| outlook-desktop | waived |  |  |
+| outlook-classic-windows | waived |  |  |
 
 `how opened`: `eml-open` (double-clicked the .eml), `imap-copy` (copied the .eml into a mailbox), or `sent-to-self`.
 
