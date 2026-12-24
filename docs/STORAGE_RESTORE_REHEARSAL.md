@@ -361,4 +361,7 @@ listed.
 - [Local rehearsal record](archive/qualification/2026-12-23-local-storage-restore-rehearsal.json)
 - [Local rehearsal record with comment threads](archive/qualification/2026-12-24-local-storage-restore-rehearsal-comment-threads.json)
 - [Local rehearsal record with block- and range-anchored comment threads](archive/qualification/2026-12-24-local-storage-restore-rehearsal-anchored-comments.json)
+- [Local rehearsal record with orphaned and table-cell comment threads](archive/qualification/2026-12-24-local-storage-restore-rehearsal-orphaned-table-comments.json)
+  (123/123 checks on e31a31a7, clean tree; 18.0 s loss-to-verified RTO at a
+  host load average of about 90 to 98)
 - Unit tests for the driver logic: `node --test scripts/storage-restore-rehearsal.test.mjs`
