@@ -333,7 +333,9 @@ test.describe("phone-width touch targets",()=>{
    expect(await page.evaluate(()=>matchMedia("(pointer: coarse)").matches)).toBe(true);
    const nested=surface.locator('[data-task-check="task-child"]');
    await expect(nested).toBeVisible();
-   const {width,height}=await nested.boundingBox();
+   // The element's own DOMRect size: in Firefox, locator.boundingBox() subtracts single-precision quad corners
+   // (Page.getContentQuads), so at y = 959.8 px a 44 px checkbox can read 44 - 2^-14 = 43.99993896484375.
+   const {width,height}=await nested.evaluate(element=>{const box=element.getBoundingClientRect();return {width:box.width,height:box.height};});
    expect(width).toBeGreaterThanOrEqual(44);
    expect(height).toBeGreaterThanOrEqual(44);
    await nested.tap();

@@ -62,7 +62,8 @@ test("a live V6 shared editor prints content and page fields without its editing
  const screen=await read();
  const notes=await readNotes();
  expect(notes).toMatchObject({visible:[1,1,1],asideBreaks:[],replaced:0,originalIds:[1,1,1]});
- expect(screen).toMatchObject({toolbar:"flex",status:"block",pageControls:"block",note:"block",zoom:1.25,caretHidden:false,breakAfter:"page",unchanged:true,sameNative:true});
+ // The default compact toolbar layout is a block that holds a flex row; print hides it like the flat toolbar.
+ expect(screen).toMatchObject({toolbar:"block",status:"block",pageControls:"block",note:"block",zoom:1.25,caretHidden:false,breakAfter:"page",unchanged:true,sameNative:true});
  expect(screen.markerHeight).toBeGreaterThan(10);
  await expect(page.getByRole("group",{name:"Page view"})).toBeVisible();
 

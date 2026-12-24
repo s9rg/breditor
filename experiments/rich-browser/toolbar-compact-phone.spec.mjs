@@ -188,13 +188,29 @@ test("axe finds no WCAG 2.2 A/AA violations in the compact toolbar with its menu
  expect(await violations(page)).toEqual([]);
 });
 
-// A small custom toolbar: the primary Undo, Redo and Bold plus Underline and Strikethrough, which the compact
-// layout would move into the menu.
-const SMALL=["undo","redo","bold","underline","strike"];
+// A small custom toolbar: the primary Bold plus Underline and Strikethrough, which the compact layout would move
+// into the menu. It must fit the 375 px host's toolbar content box (333 px) with FIT_SLACK (16 px) to spare on every
+// engine's default button font: with Undo and Redo as well it measured 305.6 px in Chromium and 312.2 px in Firefox
+// on macOS, and the 2026-12-24 nightly's Linux Firefox (other button font) kept it compact at 375 px, so it did not fit.
+const SMALL=["bold","underline","strike"];
+const FIT_SLACK=16;
+/** The flat one-row width of the SMALL controls (as the fit rule measures it) and the 375 px host's content box. */
+const smallRoom=page=>page.evaluate(ids=>{
+ const probe=window.phone.open({},ids);probe.host.style.width="1200px";
+ const bar=probe.editor.toolbar,row=bar.querySelector(":scope>.breditor-toolbar-row"),px=value=>Number.parseFloat(value)||0,style=getComputedStyle(bar);
+ const widths=[...row.children].filter(child=>!child.hidden).map(child=>{const own=getComputedStyle(child);return child.getBoundingClientRect().width+px(own.marginLeft)+px(own.marginRight);});
+ const natural=widths.reduce((sum,width)=>sum+width,0)+px(getComputedStyle(row).columnGap)*Math.max(0,widths.length-1);
+ const room=375-16-px(style.paddingLeft)-px(style.paddingRight)-px(style.borderLeftWidth)-px(style.borderRightWidth);
+ probe.editor.dispose();probe.host.remove();
+ return {natural,room};
+},SMALL);
 const layout=page=>page.evaluate(()=>{const bar=window.phone.editor.toolbar;return {compact:window.phone.editor.toolbarLayoutState().compact,attribute:bar.hasAttribute("data-breditor-toolbar-compact"),more:bar.querySelector("[data-breditor-toolbar-more]").checkVisibility()};});
 
 test("a small custom toolbar that fits one row stays flat at 375 px",async({page})=>{
  await mount(page,{ids:SMALL});
+ // Fixture precondition, so a platform font that outgrows the phone row fails here and not as a layout mismatch.
+ const {natural,room}=await smallRoom(page);
+ expect(natural,`SMALL one-row width ${natural} px must leave ${FIT_SLACK} px of the ${room} px content box`).toBeLessThanOrEqual(room-FIT_SLACK);
  expect(await layout(page)).toEqual({compact:false,attribute:false,more:false});
  const row=await page.evaluate(()=>{
   const bar=window.phone.editor.toolbar,box=bar.getBoundingClientRect();
