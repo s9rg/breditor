@@ -131,7 +131,7 @@ enum Admissible {
     /// Pending or duplicate: nothing is staged.
     Settled(WriterGroupPreparation),
     /// A new complete group with every dependency applied, and the owner's applied version.
-    Ready(frame::Checked, VersionVector),
+    Ready(Box<(frame::Checked, VersionVector)>),
 }
 /// One author's freshly computed canonical prefix digest at an integrated boundary.
 ///
@@ -212,7 +212,7 @@ impl RichReplica {
     ) -> Result<WriterGroupPreparation, Error> {
         let (checked, before) = match self.admissible(authenticated_writer, input, version)? {
             Admissible::Settled(outcome) => return Ok(outcome),
-            Admissible::Ready(checked, before) => (checked, before),
+            Admissible::Ready(ready) => *ready,
         };
         let basis = self.observe()?;
         let mut candidate = self.staged()?;
@@ -278,7 +278,7 @@ impl RichReplica {
                 missing,
             }));
         }
-        Ok(Admissible::Ready(checked, before))
+        Ok(Admissible::Ready(Box::new((checked, before))))
     }
     /// Receive one admissible group into `self`, an exclusive candidate (a fresh [`Self::staged`]
     /// fork, or an owner being replayed in place), and check its complete integration.
@@ -358,11 +358,11 @@ impl RichReplica {
         input: &str,
         version: Version,
     ) -> Result<WriterReceipt, Error> {
-        let Admissible::Ready(checked, before) =
-            self.admissible(authenticated_writer, input, version)?
+        let Admissible::Ready(ready) = self.admissible(authenticated_writer, input, version)?
         else {
             return Err(Error::Contract("durable group did not prepare"));
         };
+        let (checked, before) = *ready;
         self.stage_in_place();
         self.integrate_writer_group(&checked, &before, version)
     }

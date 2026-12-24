@@ -37,14 +37,18 @@ fn series(variable: &str, default: &[u64]) -> TestResult<Vec<u64>> {
     }
 }
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    use std::fmt::Write;
+    bytes.iter().fold(String::new(), |mut text, byte| {
+        let _ = write!(text, "{byte:02x}");
+        text
+    })
 }
 /// The exact durable cut a reopen must reproduce.
 fn cut(room: &Room) -> TestResult<Value> {
     let descriptor = room.log_generation_descriptor("owner")?;
     Ok(json!({
         "nextSequence":descriptor.next_sequence,
-        "terminalDigest":serde_json::to_value(&descriptor.terminal_digest)?,
+        "terminalDigest":serde_json::to_value(descriptor.terminal_digest)?,
         "catchupSha256":hex(&Sha256::digest(room.catchup("owner")?.as_bytes())),
         "document":hex(&Sha256::digest(room.replica.document_json().as_bytes())),
     }))
@@ -89,7 +93,7 @@ fn measure(room: &Path, expected: &Value) -> TestResult<Value> {
     let source = log.open_generation_replay()?;
     let mut opening = Some(log);
     let mut built = None;
-    let mut per_kind: BTreeMap<&'static str, (u64, Duration)> = BTreeMap::new();
+    let mut per_kind: BTreeMap<&'static str, (u32, Duration)> = BTreeMap::new();
     let mut seed = Duration::ZERO;
     let mut slowest = Duration::ZERO;
     let visit_started = Instant::now();
@@ -125,7 +129,7 @@ fn measure(room: &Path, expected: &Value) -> TestResult<Value> {
             "seedMs":ms(seed),
             "events":per_kind.iter().map(|(label, (count, time))| (label.to_string(),
                 json!({"count":count,"totalMs":ms(*time),
-                    "meanUs":(time.as_secs_f64()*1e6/(*count).max(1) as f64*10.0).round()/10.0})))
+                    "meanUs":(time.as_secs_f64()*1e6/f64::from((*count).max(1))*10.0).round()/10.0})))
                 .collect::<serde_json::Map<_, _>>(),
             "slowestEventMs":ms(slowest),
             "readAndDecodeMs":ms(visit.saturating_sub(replayed)),
