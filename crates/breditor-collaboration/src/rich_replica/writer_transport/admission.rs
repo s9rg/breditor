@@ -7,7 +7,7 @@ use super::{
 };
 use crate::Error;
 use breditor_core::rich_content::RichAssetReference;
-use loro::{ContainerID, ContainerType, IdSpan};
+use loro::{ContainerID, ContainerType, IdSpan, VersionVector};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 mod checkpoint_reviewed_history;
@@ -126,29 +126,36 @@ impl PreparedWriterGroup {
         self.candidate.document_json()
     }
 }
+/// A group's standing against the owner before anything is staged.
+enum Admissible {
+    /// Pending or duplicate: nothing is staged.
+    Settled(WriterGroupPreparation),
+    /// A new complete group with every dependency applied, and the owner's applied version.
+    Ready(frame::Checked, VersionVector),
+}
 /// One author's freshly computed canonical prefix digest at an integrated boundary.
 ///
 /// Engine history below an integrated counter never changes, so the digest an admission
 /// computed for its receipt is the exact digest of the same prefix when that author's next
-/// group claims it as `previousDigest`. Every receipt still hashes its prefix fresh.
+/// group claims it as `previousDigest`. Every receipt still hashes its prefix fresh. The owner
+/// keeps the latest one per author (derived, never journaled, rebuilt by every cold replay).
 #[derive(Clone)]
 pub(in crate::rich_replica) struct WriterPrefix {
     version: u32,
-    writer: u64,
     through: i32,
     digest: String,
 }
 impl RichReplica {
-    /// Canonical digest of `writer`'s history before `through`, reusing the last receipt's.
+    /// Canonical digest of `writer`'s history before `through`, reusing that author's last
+    /// fresh receipt digest when it is for exactly this boundary and digest version.
     fn writer_prefix_digest(
         &self,
         version: Version,
         writer: u64,
         through: i32,
     ) -> Result<String, Error> {
-        if let Some(prefix) = &self.writer_prefix
+        if let Some(prefix) = self.writer_prefix.get(&writer)
             && prefix.version == version.number()
-            && prefix.writer == writer
             && prefix.through == through
         {
             return Ok(prefix.digest.clone());
@@ -203,6 +210,26 @@ impl RichReplica {
         input: &str,
         version: Version,
     ) -> Result<WriterGroupPreparation, Error> {
+        let (checked, before) = match self.admissible(authenticated_writer, input, version)? {
+            Admissible::Settled(outcome) => return Ok(outcome),
+            Admissible::Ready(checked, before) => (checked, before),
+        };
+        let basis = self.observe()?;
+        let mut candidate = self.staged()?;
+        let receipt = candidate.integrate_writer_group(&checked, &before, version)?;
+        Ok(WriterGroupPreparation::Prepared(Box::new(PreparedWriterGroup {
+            basis,
+            candidate,
+            receipt,
+        })))
+    }
+    /// Every check a group passes against the owner before anything is staged.
+    fn admissible(
+        &self,
+        authenticated_writer: &str,
+        input: &str,
+        version: Version,
+    ) -> Result<Admissible, Error> {
         let checked = frame::decode(self, authenticated_writer, input, version)?;
         if checked.frame.kind == GroupKind::Genesis {
             return Err(Error::Contract("shared genesis requires room creation authority"));
@@ -210,13 +237,13 @@ impl RichReplica {
         let before = self.doc.state_vv();
         let current = before.get(&checked.writer).copied().unwrap_or(0);
         if checked.from > current {
-            return Ok(WriterGroupPreparation::Pending {
+            return Ok(Admissible::Settled(WriterGroupPreparation::Pending {
                 writer: checked.frame.writer.clone(),
                 missing: vec![WriterDependency {
                     writer: checked.frame.writer,
                     counter: checked.from.to_string(),
                 }],
-            });
+            }));
         }
         if self.writer_prefix_digest(version, checked.writer, checked.from)?
             != checked.frame.previous_digest
@@ -229,7 +256,9 @@ impl RichReplica {
             {
                 return Err(Error::Contract("shared writer history fork"));
             }
-            return Ok(WriterGroupPreparation::Duplicate(receipt(self, &checked, version)?));
+            return Ok(Admissible::Settled(WriterGroupPreparation::Duplicate(receipt(
+                self, &checked, version,
+            )?)));
         }
         if checked.from != current {
             return Err(Error::Contract("shared writer group overlaps integrated boundary"));
@@ -244,13 +273,24 @@ impl RichReplica {
             })
             .collect::<Vec<_>>();
         if !missing.is_empty() {
-            return Ok(WriterGroupPreparation::Pending { writer: checked.frame.writer, missing });
+            return Ok(Admissible::Settled(WriterGroupPreparation::Pending {
+                writer: checked.frame.writer,
+                missing,
+            }));
         }
-        let basis = self.observe()?;
-        let mut candidate = self.staged()?;
-        // `candidate` is already an exclusive staged fork; receiving into it forks no second copy.
-        candidate.receive_staged(checked.frame.bytes.clone())?;
-        let after = candidate.doc.state_vv();
+        Ok(Admissible::Ready(checked, before))
+    }
+    /// Receive one admissible group into `self`, an exclusive candidate (a fresh [`Self::staged`]
+    /// fork, or an owner being replayed in place), and check its complete integration.
+    fn integrate_writer_group(
+        &mut self,
+        checked: &frame::Checked,
+        before: &VersionVector,
+        version: Version,
+    ) -> Result<WriterReceipt, Error> {
+        // `self` is already exclusive; receiving into it forks no second copy.
+        self.receive_staged(checked.frame.bytes.clone())?;
+        let after = self.doc.state_vv();
         if after.get(&checked.writer).copied().unwrap_or(0) != checked.through
             || after.iter().any(|(writer, count)| {
                 *writer != checked.writer && *count != before.get(writer).copied().unwrap_or(0)
@@ -259,7 +299,7 @@ impl RichReplica {
             return Err(Error::Contract("shared writer group not completely integrated"));
         }
         let binding = ContainerID::new_root("binding", ContainerType::Map);
-        if candidate
+        if self
             .doc
             .export_json_in_id_span(IdSpan::new(checked.writer, checked.from, checked.through))
             .iter()
@@ -267,23 +307,64 @@ impl RichReplica {
         {
             return Err(Error::Contract("ordinary writer group contains room initialization"));
         }
-        if version.operations(&candidate, checked.writer, checked.from, checked.through)?
+        if version.operations(self, checked.writer, checked.from, checked.through)?
             != checked.frame.group_digest
         {
             return Err(Error::Contract("shared writer group canonical digest"));
         }
-        let receipt = receipt(&candidate, &checked, version)?;
-        candidate.writer_prefix = Some(WriterPrefix {
-            version: version.number(),
-            writer: checked.writer,
-            through: checked.through,
-            digest: receipt.prefix_digest.clone(),
-        });
-        Ok(WriterGroupPreparation::Prepared(Box::new(PreparedWriterGroup {
-            basis,
-            candidate,
-            receipt,
-        })))
+        let receipt = receipt(self, checked, version)?;
+        self.writer_prefix.insert(
+            checked.writer,
+            WriterPrefix {
+                version: version.number(),
+                through: checked.through,
+                digest: receipt.prefix_digest.clone(),
+            },
+        );
+        Ok(receipt)
+    }
+    /// Replay one durably accepted original-format group into this owner in place.
+    ///
+    /// Only for cold replay of a private owner that nothing has observed or published, and that
+    /// the caller discards on any error (a failed replay may leave it partly changed). Every
+    /// check of [`Self::prepare_writer_group`] runs unchanged (decode, authority, claimed prefix,
+    /// dependencies, import, semantic record, full adoption validation, complete integration,
+    /// group digest and a freshly hashed receipt); only the staging fork, which exists to keep a
+    /// live owner unchanged on refusal and to fence publication, is not made.
+    /// # Errors
+    /// Every refusal of [`Self::prepare_writer_group`]; a pending or duplicate group refuses too,
+    /// because a durable acceptance record always integrates a new complete group.
+    pub fn replay_durable_writer_group(
+        &mut self,
+        authenticated_writer: &str,
+        input: &str,
+    ) -> Result<WriterReceipt, Error> {
+        self.replay_durable_writer_group_version(authenticated_writer, input, Version::Original)
+    }
+    /// [`Self::replay_durable_writer_group`] for a version-two group
+    /// ([`Self::prepare_writer_group_v2`]); the same private, discard-on-error contract applies.
+    /// # Errors
+    /// Every refusal of [`Self::prepare_writer_group_v2`], and a pending or duplicate group.
+    pub fn replay_durable_writer_group_v2(
+        &mut self,
+        authenticated_writer: &str,
+        input: &str,
+    ) -> Result<WriterReceipt, Error> {
+        self.replay_durable_writer_group_version(authenticated_writer, input, Version::Atomic)
+    }
+    fn replay_durable_writer_group_version(
+        &mut self,
+        authenticated_writer: &str,
+        input: &str,
+        version: Version,
+    ) -> Result<WriterReceipt, Error> {
+        let Admissible::Ready(checked, before) =
+            self.admissible(authenticated_writer, input, version)?
+        else {
+            return Err(Error::Contract("durable group did not prepare"));
+        };
+        self.stage_in_place();
+        self.integrate_writer_group(&checked, &before, version)
     }
     /// Adopt a durably saved candidate exactly once under the room's serialization lock.
     /// # Errors

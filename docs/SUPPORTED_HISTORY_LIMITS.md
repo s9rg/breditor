@@ -124,3 +124,14 @@ limit, so the hard bound is never part of normal operation.
   Nothing was appended, and the segment reopened at its last durable cut in
   294 s (measured before the relay group-staging change in PR #867). The byte thresholds were not reached: with small records the 64
   files held about 90 MB.
+- [`2026-12-24-native-relay-restart-scaling.json`](archive/qualification/2026-12-24-native-relay-restart-scaling.json):
+  an opt-in cold-restart scaling series (`experiments/relay/src/room/restart_scaling_tests.rs`).
+  Replay used to run the log's full custody guard over every generation file
+  for each replayed record. It now runs that guard when replay opens and again
+  before the room is used, so role-change rooms reopen in linear time: 0.27 s
+  at 80,000 records instead of 28 s. Writer groups now replay without a
+  staging fork and reopen 1.6 to 3 times faster: 4.4 s instead of 9.4 s for
+  900 original-transport groups. Writer-group replay still grows faster than
+  linearly, because each group re-validates the whole document and each
+  receipt hashes the author's whole history. The 294 s figure above predates
+  both changes and was not re-measured at the full segment.

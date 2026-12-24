@@ -252,9 +252,9 @@ pub struct RichReplica {
     pub(super) reviewed_contract: bool,
     pub(super) reviewed_history: Option<super::reviewed_history::ReviewedHistory>,
     pub(super) writer_windows: Vec<super::writer_transport::Window>,
-    /// The last admitted writer group's freshly computed author-prefix digest (derived, never
-    /// journaled): the next group by that author checks its claimed previous digest against it.
-    pub(super) writer_prefix: Option<super::writer_transport::WriterPrefix>,
+    /// Each author's last admitted writer group's freshly computed prefix digest (derived, never
+    /// journaled): that author's next group checks its claimed previous digest against it.
+    pub(super) writer_prefix: BTreeMap<u64, super::writer_transport::WriterPrefix>,
     pub(super) read_only: bool,
     pub(super) read_only_revision: Option<String>,
     // Host restricted-editing policy; never replicated, journaled or checkpointed.
@@ -443,7 +443,7 @@ impl RichReplica {
             reviewed_contract: false,
             reviewed_history: None,
             writer_windows: Vec::new(),
-            writer_prefix: None,
+            writer_prefix: BTreeMap::new(),
             read_only: false,
             read_only_revision: None,
             restricted: None,

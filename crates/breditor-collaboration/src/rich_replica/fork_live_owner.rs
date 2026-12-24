@@ -9,6 +9,22 @@ impl RichReplica {
         self.fork_owner_through(leave_open, self.journal.entries.len())
     }
 
+    /// Give this owner, in place, exactly the fresh per-stage state a closed
+    /// [`Self::fork_live_owner`] candidate starts with: its native group closed, no typing
+    /// continuation, empty derived caches and a new publication token (so no earlier observation
+    /// can fence it). Nothing is copied, so there is no copy to compare with the owner; the
+    /// caller must discard this owner if the staged work then fails.
+    pub(in crate::rich_replica) fn stage_in_place(&mut self) {
+        self.undo.group_end();
+        if let Some(history) = &mut self.typing {
+            history.continuation = None;
+        }
+        self.projection_cache = ProjectionCache::default();
+        self.writing_index = std::sync::Mutex::default();
+        self.replay_projections = ReplayProjections::default();
+        self.token = Arc::new(());
+    }
+
     pub(in crate::rich_replica) fn fork_owner_through(
         &self,
         leave_open: bool,

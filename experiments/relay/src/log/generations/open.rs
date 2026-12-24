@@ -214,6 +214,7 @@ impl Log {
                 ready_bytes,
                 ready_identity,
                 fenced: std::sync::atomic::AtomicBool::new(false),
+                replaying: std::sync::atomic::AtomicBool::new(false),
                 #[cfg(test)]
                 stop_after: None,
                 #[cfg(test)]

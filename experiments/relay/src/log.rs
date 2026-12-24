@@ -352,6 +352,9 @@ impl Log {
             return Err(Error::NeedsRecovery);
         }
         if let Some(state) = &self.generations {
+            if let Some(ready) = state.replay_ready() {
+                return ready;
+            }
             state.guard(&self.file, self.bytes)?;
         }
         Ok(())
