@@ -13,7 +13,7 @@ history is in the [Changelog](CHANGELOG.md).
 
 [Install and integrate the editor candidate](docs/INTEGRATE_EDITOR.md).
 
-The current source version is `0.3.0-alpha.22`. Default browser/Wasm packages
+The current source version is `0.3.0-rc.1`. Default browser/Wasm packages
 provide the supported paragraph and typed inline-format profile described below.
 Separate private opt-in packages now implement headings and nested lists, rich
 tables, block raster images, exact local history, and full offline-capable shared

@@ -5,7 +5,7 @@ It owns causal text and structure, typed formats, selections, selective history,
 exact recovery, clipboard, presence and writer transport. JavaScript never owns
 a second replicated document.
 
-This private `0.3.0-alpha.22` candidate is a separate workspace and lockfile.
+This private `0.3.0-rc.1` candidate is a separate workspace and lockfile.
 Selecting it does not add replication dependencies to the default editor/Wasm
 workspace. Native application builds use `anchor` and `rich_replica`; begin with
 `rich_replica::SharedRichProfile` to compile an original V1 configuration or bind

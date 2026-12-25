@@ -13,7 +13,7 @@ npm run test:lists:experimental
 npm run test:lists:packages -- target/flat-list-candidate-XXXXXX
 npm run build:lists:opt-in -- target/flat-list-packages-XXXXXX/qualification.json
 npm run test:lists:opt-in -- target/flat-list-opt-in-XXXXXX/assembly.json
-npm install /absolute/path/printed/by/the/build/breditor-experimental-flat-lists-0.3.0-alpha.22.tgz
+npm install /absolute/path/printed/by/the/build/breditor-experimental-flat-lists-0.3.0-rc.1.tgz
 ```
 
 Use the actual directories printed by each preceding command. The opt-in build

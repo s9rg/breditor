@@ -1,6 +1,6 @@
 [package]
 name = "breditor-collaboration"
-version = "0.3.0-alpha.22"
+version = "0.3.0-rc.1"
 edition = "2024"
 rust-version = "1.98"
 publish = false

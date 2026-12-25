@@ -65,7 +65,7 @@ test("relay workspace comparison accepts relocation and rejects feature or edge 
   mkdirSync(staged);
   const fixture=(root,features=["server"],kind=null)=>{
    const relay=`path+${pathToFileURL(join(root,"experiments/relay")).href}#0.1.0`;
-   const core=`path+${pathToFileURL(join(root,"crates/breditor-core")).href}#0.3.0-alpha.22`;
+   const core=`path+${pathToFileURL(join(root,"crates/breditor-core")).href}#0.3.0-rc.1`;
    return {workspace_members:[relay],packages:[{id:relay},{id:core}],resolve:{root:relay,nodes:[
     {id:relay,features,deps:[{name:"breditor_core",pkg:core,dep_kinds:[{kind,target:null}]}]},
     {id:core,features:[],deps:[]},

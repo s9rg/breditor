@@ -94,7 +94,7 @@ raw / 224,536 gzip bytes (41 gzip bytes above alpha.22). Application gzip
 headroom was 464 bytes. Declarations and Wasm measurements were unchanged.
 
 Status: required release gate, verified for the unpublished
-`0.3.0-alpha.22` session-recovery checkpoint.
+`0.3.0-rc.1` session-recovery checkpoint.
 
 Alpha.22 retains every ceiling. Browser JavaScript measures 1,079,033 bytes
 and declarations 271,374 bytes. Fresh React JavaScript measures 861,364 raw /

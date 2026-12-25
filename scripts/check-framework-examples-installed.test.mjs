@@ -14,7 +14,7 @@ test("every framework example is packed into a consumer that depends only on arc
     for (const packageName of packedPackages) assert.equal(manifest.dependencies[packageName], `file:${archives[packageName]}`);
     assert.ok(Object.values(manifest.dependencies).every((spec) => !/^(workspace:|link:)/.test(spec)));
     assert.deepEqual({...manifest.devDependencies, ...tools}, manifest.devDependencies);
-    assert.equal(example.dependencies["@breditor/editor"], "0.3.0-alpha.22", "the source manifest is not mutated");
+    assert.equal(example.dependencies["@breditor/editor"], "0.3.0-rc.1", "the source manifest is not mutated");
     assert.equal(consumerTsconfig(JSON.parse(readFileSync(join(repository, "examples", name, "tsconfig.json"), "utf8"))).extends, "../tsconfig.base.json");
   }
   assert.throws(() => consumerManifest({name: "x", dependencies: {}}, {}, tools), /must depend on @breditor\/editor/);

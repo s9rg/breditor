@@ -1,15 +1,15 @@
 # Release-candidate device checklist
 
 Automated tests cover touch, IME, dictation and soft-keyboard input with simulated input and
-Playwright device emulation (owner decisions 2026-12-08 and 2026-12-12). Before an RC is tagged, a
-person repeats the parts that only real hardware can show. This page lists those checks, the exact
-steps and how long they take. The
+Playwright device emulation (owner decisions 2026-12-08 and 2026-12-12). On the frozen pre-tag RC
+commit, before the RC is tagged, a person repeats the parts that only real hardware can show. This
+page lists those checks, the exact steps and how long they take. The
 [V1 release plan](V1_RELEASE_PLAN.md#known-risks-and-manual-checks) lists them as RC checklist items:
 
 | Checklist item | Device | Kit steps |
 |---|---|---|
-| Long-press block drag | one physical iPhone or iPad, one physical Android phone | `block-drag`, `block-drag-undo` |
-| Soft keyboard replaces a selected image and types at a gap | the same two phones | `image-replace`, `image-undo`, `gap-typing` |
+| Long-press block drag | one physical iPhone or iPad (the iOS Simulator is accepted by owner decision 2026-12-24), one physical Android phone | `block-drag`, `block-drag-undo` |
+| Soft keyboard replaces a selected image and types at a gap | the same two phones (the iOS Simulator's software keyboard is accepted for iOS, owner decision 2026-12-24) | `image-replace`, `image-undo`, `gap-typing` |
 | macOS dictation replaces a selected image and types at a gap | a Mac | `image-replace`, `image-undo`, `gap-typing` |
 | Windows IME (Japanese or Chinese) replaces a selected image and types at a gap | **waived for V1** (owner decision 2026-12-23); optional on a Windows PC or VM | `image-replace`, `image-undo`, `gap-typing` |
 | Native Safari clipboard and two-tab autosave | the Mac, in Safari | separate: `scripts/qualify-native-safari.mjs`, or automated with `scripts/qualify-native-safari-webdriver.mjs` ([manual clipboard qualification](MANUAL_CLIPBOARD_QUALIFICATION.md#run-the-safari-trials-automatically)) |
@@ -18,6 +18,13 @@ The phone profiles also walk through caret placement, selection handles, autocor
 text, dictation, Japanese, Chinese and Korean IMEs, paste, the toolbar, Undo/Redo, zoom and scroll,
 and the on-screen keyboard covering the editor. Those steps are not RC checklist items by themselves.
 A failure in any step is triaged like any other RC finding.
+
+**The iOS Simulator counts as proof for the physical iOS checks (owner decision 2026-12-24).** The
+two iOS checklist items, `touch-block-drag-ios` (`block-drag`, `block-drag-undo`) and
+`os-input-ios-keyboard` (`image-replace`, `image-undo`, `gap-typing`), may run in Safari in the iOS
+Simulator on the check computer instead of on a physical iPhone or iPad. See
+[iOS Simulator](#ios-simulator-safari-about-15-minutes) below. The Android items, macOS dictation and
+the native Safari trials are unchanged.
 
 ## The kit
 
@@ -41,7 +48,7 @@ use the `https://` address with a certificate made for this run, and this comput
 
 ## Once per RC (agent or owner, about 10 minutes, mostly build time)
 
-1. Check out the exact RC commit with a clean tree.
+1. Check out the frozen pre-tag RC commit with a clean tree.
 2. Build and start the kit:
 
    ```sh
@@ -102,6 +109,21 @@ one Undo reverses the move; pinch zoom and scroll; the keyboard does not cover t
 
 The block drag handle appears at the side of the block that holds the caret or that you touch. Long-
 press the handle itself, not the text.
+
+### iOS Simulator: Safari (about 15 minutes)
+
+Owner decision 2026-12-24: this run replaces the physical iPhone or iPad for the two iOS checklist
+items. An agent can run it.
+
+1. Boot an iPhone simulator in Xcode's Simulator and open `http://127.0.0.1:4191/` in its Safari
+   (the Simulator shares this computer's loopback, so no certificate is needed).
+2. Turn on the software keyboard (I/O > Keyboard > Toggle Software Keyboard), so the soft keyboard
+   steps use it rather than the Mac keyboard.
+3. Pick the **iPhone or iPad** profile and label the device with the simulator, for example
+   "iPhone 17 Simulator, iOS 26.2, Safari: owner decision 2026-12-24 (Simulator as proof)".
+4. Run `block-drag` (a long press on the handle, held, then a drag), `block-drag-undo`,
+   `image-replace`, `image-undo` and `gap-typing`, and the rest of the phone profile. The Simulator
+   cannot dictate and has no system IME candidate window, so Skip those steps with a note.
 
 ### Android phone: Chrome (about 20 minutes)
 
@@ -164,22 +186,25 @@ pass `--date`. It will not replace an existing record unless you pass `--force`.
   outcome, note, recomputed editor check, the document SHA-256, the selection, the Undo/Redo depths
   and an input-event summary. Failed, noted and disagreeing steps keep the whole document.
 
-Commit the record, and cite it in the `final-rc` row of `docs/v1-readiness.json` with the RC
-commit. Triage every issue before the RC is tagged.
+Record the results against the frozen pre-tag RC commit. Add the record, and its citation in the
+`final-rc` row of `docs/v1-readiness.json` with that commit, to the open ledger PR. That PR merges
+only after the tag is pushed from the frozen commit (owner decision 2026-12-24), so nothing merges
+between the freeze and the tag. Triage every issue before the RC is tagged.
 
 ## Time
 
 | Who | What | Minutes |
 |---|---|---|
 | Agent or owner | Build and start the kit at the RC commit | 10 (mostly the Wasm build) |
-| Owner | iPhone or iPad | 20, plus 5 to add keyboards the first time |
+| Agent or owner | iPhone or iPad, or the iOS Simulator (owner decision 2026-12-24) | 20 on a device plus 5 to add keyboards the first time; about 15 in the Simulator |
 | Owner | Android phone | 20, plus 5 to add keyboards the first time |
 | Owner | Mac dictation | 8 |
 | Owner | Windows IME (optional; waived for V1) | 10, if a Windows machine is available |
 | Owner | Native Safari trials (separate script) | 15 |
-| Agent or owner | Record and commit | 5 |
+| Agent or owner | Record and add to the open ledger PR | 5 |
 
-About 65 minutes of owner time in all, or about 75 with the optional Windows check.
+About 65 minutes of owner time in all, or about 75 with the optional Windows check. With the iOS
+Simulator run by an agent, about 45 minutes of owner time.
 
 ## What emulation does and does not show
 

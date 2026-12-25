@@ -1,6 +1,6 @@
 # Formatting productivity: special characters, case change, format painter and named presets
 
-Status: implemented opt-in contract for the unpublished `0.3.0-alpha.22` source
+Status: implemented opt-in contract for the unpublished `0.3.0-rc.1` source
 checkpoint (local and shared rich editors)
 
 Opt-in toolbar tools compared against CKEditor 5's

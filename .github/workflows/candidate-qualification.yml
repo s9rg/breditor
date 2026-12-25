@@ -5,14 +5,15 @@
     "workflow_dispatch": {
       "inputs": {
         "tier": {
-          "description": "nightly or release-candidate runs that tier's shards and profiles in one dispatch (leave profile, shard and architecture at their defaults). none runs the single profile or shard below.",
+          "description": "nightly, release-candidate or qualify runs that tier's shards and profiles in one dispatch (leave profile, shard and architecture at their defaults). qualify runs the release-candidate jobs after a non-failing readiness audit, for the frozen pre-tag run. none runs the single profile or shard below.",
           "required": false,
           "default": "none",
           "type": "choice",
           "options": [
             "none",
             "nightly",
-            "release-candidate"
+            "release-candidate",
+            "qualify"
           ]
         },
         "profile": {
@@ -118,6 +119,11 @@
           "name": "Check readiness for full release-candidate qualification",
           "if": "${{ steps.matrix.outputs.tier == 'release-candidate' }}",
           "run": "node scripts/check-v1-readiness.mjs --require-pre-rc"
+        },
+        {
+          "name": "Audit V1 readiness for the frozen pre-tag qualification (does not require pre-RC)",
+          "if": "${{ steps.matrix.outputs.tier == 'qualify' }}",
+          "run": "node scripts/check-v1-readiness.mjs"
         }
       ]
     },

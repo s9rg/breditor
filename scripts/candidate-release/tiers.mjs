@@ -23,6 +23,11 @@ export const candidateTiers = Object.freeze({
  nightly:Object.freeze({shards:Object.freeze(["native",...numberedScriptContracts,...nativeDelivery]),profiles:Object.freeze([...browserMatrices,pinnedHistoricalReadersStage])}),
  // Manual before a release candidate: the whole sharded full plan and every browser/performance profile.
  "release-candidate":Object.freeze({shards:candidateShardIds,profiles:Object.freeze(releaseProfiles)}),
+ // Owner decision 2026-12-24: the frozen pre-tag qualification run. Same shards, profiles and prepared
+ // prerequisites as release-candidate, but its plan job runs the plain (non-failing) readiness audit instead of
+ // --require-pre-rc, because the open gates close from this run's own results. The strict check and the
+ // release-candidate tier still guard the final tag.
+ qualify:Object.freeze({shards:candidateShardIds,profiles:Object.freeze([...releaseProfiles])}),
 });
 export const candidateTierNames = Object.freeze(Object.keys(candidateTiers));
 /** Concurrent qualification jobs per dispatch, inside the account's twenty-job hosted limit. */

@@ -75,7 +75,7 @@ const wasmUrl = import.meta.resolve("@breditor/wasm/wasm");
 const wasmBytes = readFileSync(fileURLToPath(wasmUrl));
 initSync({ module: wasmBytes });
 assert.equal(breditorWasmAbiVersion(), "5");
-assert.equal(breditorVersion(), "0.3.0-alpha.22");
+assert.equal(breditorVersion(), "0.3.0-rc.1");
 
 const wasmModule = await WebAssembly.compile(wasmBytes);
 await checkOverlappingInitializers(wasmModule, "async");

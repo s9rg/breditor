@@ -11,15 +11,15 @@ installed browser and editor routes for that review.
 ## Install from the candidate archives
 
 Start in your application or a new npm project. Set `archive_dir` to the
-directory containing the reviewed `0.3.0-alpha.22` tarballs. Check each
+directory containing the reviewed `0.3.0-rc.1` tarballs. Check each
 archive's SHA-256 against the matching candidate evidence.
 
 ```sh
 archive_dir=/absolute/path/to/candidate-archives
 npm install --ignore-scripts \
-  "$archive_dir/breditor-browser-0.3.0-alpha.22.tgz" \
-  "$archive_dir/breditor-experimental-rich-content-0.3.0-alpha.22.tgz" \
-  "$archive_dir/breditor-editor-0.3.0-alpha.22.tgz"
+  "$archive_dir/breditor-browser-0.3.0-rc.1.tgz" \
+  "$archive_dir/breditor-experimental-rich-content-0.3.0-rc.1.tgz" \
+  "$archive_dir/breditor-editor-0.3.0-rc.1.tgz"
 ```
 
 Keep the resulting lockfile with the application. For a connected install,
@@ -91,7 +91,7 @@ reopen, pass `initial: { kind: "checkpoint", checkpointJson }` and the same
 - **React editor** uses `@breditor/editor/react`. Use the React 19 peer and see
   the [installed SDK examples](../packages/breditor-editor/README.md).
 - **Shared editor** uses `@breditor/editor/collaboration` or its `/react` entry.
-  Install `breditor-collaboration-0.3.0-alpha.22.tgz` from the same
+  Install `breditor-collaboration-0.3.0-rc.1.tgz` from the same
   set. Use a compatible room and provision each writer independently.
 - **Static publishing** uses `@breditor/editor/static`. It renders canonical
   documents to HTML in a server or build process without starting an editor.

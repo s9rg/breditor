@@ -6,6 +6,18 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+## 0.3.0-rc.1 - 2026-12-24
+
+The first V1 release-candidate version. It is not tagged or published yet: the
+tag is pushed from the frozen pre-tag commit after the frozen qualification run
+(docs/V1_RELEASE_PLAN.md). Every package, crate, lockfile entry and version
+constant moves from `0.3.0-alpha.22` to `0.3.0-rc.1`, so
+`BREDITOR_BROWSER_PACKAGE_VERSION`, `breditorVersion()` and the SDK archive
+names report `0.3.0-rc.1`. The candidate workflow gains a manual `qualify` tier
+for the frozen run: it runs the release-candidate jobs after a non-failing
+readiness audit, while the strict `--require-pre-rc` check still guards the tag
+(owner decision 2026-12-24).
+
 ### Added
 
 - **Opt-in Prometheus metrics for the relay.** `serve` and `serve-documents`
