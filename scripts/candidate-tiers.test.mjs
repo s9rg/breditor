@@ -51,6 +51,20 @@ test("release candidate covers the full engineering plan and the portable relay 
  assert.ok(matrix.direct.length<=candidateTierParallelism.direct+candidateTierParallelism.prebuilt);
 });
 
+test("the qualify tier runs exactly the release-candidate jobs and prepares its own prerequisites (owner decision 2026-12-24)",()=>{
+ assert.deepEqual(candidateTiers.qualify,candidateTiers["release-candidate"]);
+ assert.notEqual(candidateTiers.qualify,candidateTiers["release-candidate"]);
+ assert.ok(Object.isFrozen(candidateTiers.qualify)&&Object.isFrozen(candidateTiers.qualify.profiles));
+ const qualify=candidateDispatchMatrix({event:"workflow_dispatch",tier:"qualify"});
+ const rc=candidateDispatchMatrix({event:"workflow_dispatch",tier:"release-candidate"});
+ assert.deepEqual({...qualify,tier:"release-candidate",prerequisites:"release-candidate"},rc);
+ assert.equal(qualify.tier,"qualify");assert.equal(qualify.prerequisites,"qualify");
+ assert.equal(qualify.direct.length+qualify.prebuilt.length,candidateShardIds.length+candidateTiers.qualify.profiles.length);
+ assert.deepEqual(candidatePrerequisitePlan(full,candidateTiers.qualify.shards.filter(id=>shardNeedsPrerequisites(id,full))).checks.map(check=>check.id),
+  candidatePrerequisitePlan(full,rc.prebuilt.map(row=>row.shard)).checks.map(check=>check.id));
+ assert.throws(()=>candidateDispatchMatrix({event:"workflow_dispatch",tier:"qualify",profile:"strict-csp"}),/leave profile, shard and architecture/);
+});
+
 test("tier jobs stay inside the hosted concurrency limit and the workflow reads it from the tier module",()=>{
  assert.ok(candidateTierParallelism.direct+candidateTierParallelism.prebuilt<=20);
  assert.equal(workflow.jobs.qualify.strategy["max-parallel"],candidateTierParallelism.direct);

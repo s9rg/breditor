@@ -88,6 +88,9 @@ test("the plan job emits the dispatch matrices from the tier module",()=>{
   assert.deepEqual(run("workflow_dispatch",single).output,expected(candidateDispatchMatrix({event:"workflow_dispatch",tier:"none",profile:"full",shard:"native"})));
   const rc=run("workflow_dispatch",{...single,CANDIDATE_TIER:"release-candidate",CANDIDATE_SHARD:"none"});
   assert.equal(rc.status,0,rc.stderr);assert.equal(rc.output.prerequisites,"release-candidate");
+  const qualify=run("workflow_dispatch",{...single,CANDIDATE_TIER:"qualify",CANDIDATE_SHARD:"none"});
+  assert.equal(qualify.status,0,qualify.stderr);assert.equal(qualify.output.tier,"qualify");assert.equal(qualify.output.prerequisites,"qualify");
+  assert.equal(qualify.output.direct,rc.output.direct);assert.equal(qualify.output.prebuilt,rc.output.prebuilt);
   const refused=run("workflow_dispatch",{...single,CANDIDATE_TIER:"nightly"});
   assert.equal(refused.status,2);assert.match(refused.stderr,/leave profile, shard and architecture/u);
   assert.deepEqual(refused.output,{});
@@ -103,6 +106,20 @@ test("the hosted release-candidate tier checks V1 readiness before starting qual
  assert.equal(workflow.jobs.prepare.needs,"plan");
  assert.equal(workflow.jobs.qualify.needs,"plan");
  assert.ok(workflow.jobs["qualify-prebuilt"].needs.includes("plan"));
+});
+
+test("the qualify tier runs the plain readiness audit, never the strict pre-RC check (owner decision 2026-12-24)",()=>{
+ const {steps:planSteps}=workflow.jobs.plan;
+ const matrix=planSteps.findIndex(step=>step.id==="matrix");
+ const audits=planSteps.filter(step=>typeof step.run==="string"&&step.run.startsWith("node scripts/check-v1-readiness.mjs"));
+ assert.deepEqual(audits.map(step=>[step.if,step.run]),[
+  ["${{ steps.matrix.outputs.tier == 'release-candidate' }}","node scripts/check-v1-readiness.mjs --require-pre-rc"],
+  ["${{ steps.matrix.outputs.tier == 'qualify' }}","node scripts/check-v1-readiness.mjs"],
+ ]);
+ assert.ok(audits.every(step=>planSteps.indexOf(step)>matrix&&step["continue-on-error"]===undefined));
+ // The plain audit fails only on an invalid ledger; open gates and partial features do not stop the run.
+ const result=spawnSync(process.execPath,["scripts/check-v1-readiness.mjs"],{cwd:fileURLToPath(new URL("..",import.meta.url)),encoding:"utf8"});
+ assert.equal(result.status,0,result.stderr);
 });
 
 test("the prepare job builds a tier's shard prerequisites once and hands them to the shard jobs by digest",()=>{

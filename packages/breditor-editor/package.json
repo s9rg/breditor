@@ -1,5 +1,5 @@
 {
- "name":"@breditor/editor","version":"0.3.0-alpha.22","private":true,
+ "name":"@breditor/editor","version":"0.3.0-rc.1","private":true,
  "description":"Unified original Rust-backed rich editor candidate with optional React and collaboration",
  "type":"module","license":"MIT OR Apache-2.0","sideEffects":false,
  "main":"./dist/index.js","types":"./dist/index.d.ts",
@@ -18,8 +18,8 @@
   "./locales/fr":{"types":"./dist/locales/fr.d.ts","import":"./dist/locales/fr.js"},
   "./locales/uk":{"types":"./dist/locales/uk.d.ts","import":"./dist/locales/uk.js"}
  },
- "dependencies":{"@breditor/experimental-rich-content":"0.3.0-alpha.22"},
- "peerDependencies":{"@breditor/collaboration":"0.3.0-alpha.22","react":"^19.2.8"},
+ "dependencies":{"@breditor/experimental-rich-content":"0.3.0-rc.1"},
+ "peerDependencies":{"@breditor/collaboration":"0.3.0-rc.1","react":"^19.2.8"},
  "peerDependenciesMeta":{"@breditor/collaboration":{"optional":true},"react":{"optional":true}},
  "devDependencies":{"@types/react":"19.2.18","react":"19.2.8"},
  "scripts":{"build:candidate":"tsc -p tsconfig.json","typecheck:candidate":"tsc -p tsconfig.json --noEmit","test:candidate":"vitest run --config vitest.config.ts"}

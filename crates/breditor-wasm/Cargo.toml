@@ -36,7 +36,7 @@ experimental-nested-lists = ["experimental-flat-lists"]
 experimental-rich-content = ["breditor-core/experimental-rich-content", "dep:js-sys", "dep:wasm-bindgen-futures"]
 
 [dependencies]
-breditor-core = { path = "../breditor-core", version = "=0.3.0-alpha.22" }
+breditor-core = { path = "../breditor-core", version = "=0.3.0-rc.1" }
 serde.workspace = true
 serde_json.workspace = true
 wasm-bindgen.workspace = true

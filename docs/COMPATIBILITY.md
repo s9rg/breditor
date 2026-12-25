@@ -561,7 +561,7 @@ Recovered sessions can download another backup, including sensitive deleted hist
 See [Session backups](SESSION_BACKUPS.md).
 
 Status: active for the supported `0.1.x` base and `0.2.x` extension surfaces;
-the unpublished `0.3.0-alpha.22` source checkpoint retains the explicitly
+the unpublished `0.3.0-rc.1` source checkpoint retains the explicitly
 selected typed-profile, browser command, Session-V3, and closed safe-Link paths,
 uses process-local ABI 5, retains exact current-property observation and
 pristine hydration and the multi-extension Showcase profile, and adds the

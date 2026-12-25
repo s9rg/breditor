@@ -5,7 +5,7 @@ entry opens a local editor with headings, nested lists, tables, images and the
 standard inline controls. React and collaboration are separate entry points;
 local editing does not load a replication engine or require a relay.
 
-This is a private `0.3.0-alpha.22` candidate, not a registry release or a frozen
+This is a private `0.3.0-rc.1` candidate, not a registry release or a frozen
 V1 API. The implementation still depends on the opt-in rich-content package.
 Collaboration uses the separate `@breditor/collaboration` application package,
 with canonical Rust/browser source and a matching module without research probes.

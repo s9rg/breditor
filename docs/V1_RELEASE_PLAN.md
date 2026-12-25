@@ -13,7 +13,8 @@ npm run check:v1   # fails until every feature row and gate passes
 
 ## Current state
 
-Release `0.3.0-alpha.22` is an alpha. The target is feature parity with
+Source version `0.3.0-rc.1` is the first V1 release candidate; it is not tagged
+yet. The target is feature parity with
 Tiptap 3.35 and CKEditor 5 v49.1 (see [catalog baseline](V1_CATALOG_BASELINE.md)).
 The [readiness ledger](v1-readiness.json) tracks 57 capability groups and 241
 catalog acceptance cases. `npm run audit:v1` reports the current feature counts
@@ -22,8 +23,10 @@ maps to at least one case.
 - **Gates passed (5 of 12):** `catalog-coverage`, `distribution`,
   `dependency-and-license-review`, `integration-docs-and-support`,
   `release-ci`. The RC rechecks each of them against the final archives.
-  `release-ci` passed on 2026-12-08: all 855 engineering stages have passing
-  runs on candidate `f715175`.
+  `release-ci` passed on 2026-12-08: all 855 engineering stages of that
+  plan had passing runs on candidate `f715175`. The full plan on `main` now
+  has 756 stages; the release-candidate and qualify tiers run all of them
+  except the separate reviewed-ledger stage.
 - **Gates open (7 of 12):**
   - `compatibility`: the V1 source API surface was approved on 2026-12-07.
     The October 18 shared input-rule readers cannot be recovered. The original
@@ -95,20 +98,40 @@ ones, and only a release candidate pays for full qualification.
    `shared-browser-matrix` in one dispatch (`-f tier=nightly`). Dispatch a
    single focused profile or shard when a change touches that area. Tiers,
    profiles and shards are described in
-   [V1 candidate checks](V1_CANDIDATE_CHECKS.md#nightly-and-release-candidate-tiers).
-4. **Release-candidate tier, only at a release candidate.** One manual
-   dispatch with `-f tier=release-candidate` runs all 144 shards of the `full`
-   profile, the browser and installed-performance profiles, and
+   [V1 candidate checks](V1_CANDIDATE_CHECKS.md#nightly-release-candidate-and-qualify-tiers).
+4. **Release-candidate and qualify tiers, only at a release candidate.** One
+   manual dispatch with `-f tier=release-candidate`, or `-f tier=qualify` for
+   the frozen pre-tag run, runs all 144 shards of the `full` profile, the
+   browser and installed-performance profiles, and
    `portable-relay-recovery` with the Linux cold-start budget on the exact
    candidate commit:
-   1. `node scripts/check-v1-readiness.mjs --require-pre-rc`. Every feature row
-      must be implemented, and only `final-rc` may remain open.
-   2. Dispatch the release-candidate tier and the gate-specific workflows on the
-      candidate commit. Then review the results together with the native
-      browser, clean install, upgrade and rollback records.
-   3. Tag the reviewed RC. Record the tag target, archive and binary hashes and
-      the approval in the `final-rc` row. Then `npm run check:v1` must pass.
-   4. Package publication and public deployment need separate approval.
+   1. Freeze one candidate commit (a `freeze/` branch at that SHA; nothing
+      merges to `main` until the tag is pushed).
+   2. Dispatch the `qualify` tier (owner decision 2026-12-24) and the
+      gate-specific workflows on the frozen commit. `qualify` runs exactly the
+      release-candidate jobs, but its `plan` job runs the plain, non-failing
+      readiness audit instead of `--require-pre-rc`, because the open gates
+      close from this run's own results. `gh run rerun <id> --failed` on the
+      same frozen commit is allowed for flaky jobs; cite the run ID and the
+      attempt. Review the results together with the native browser, device,
+      clean install, upgrade and rollback records.
+   3. Record the results, the device and native Safari records and the ledger
+      edits against the frozen commit on one open ledger PR. Do not merge it
+      yet. With that PR's ledger, `node scripts/check-v1-readiness.mjs
+      --require-pre-rc` must pass: every feature row implemented, and only
+      `final-rc` open. The strict check and the `release-candidate` tier
+      still guard the tag.
+   4. Push the reviewed RC tag from the frozen commit first, then merge the
+      ledger PR with the tag target, archive and binary hashes and the
+      approval in the `final-rc` row (owner decision 2026-12-24). Then
+      `npm run check:v1` must pass.
+   5. Package publication and public deployment need separate approval.
+
+   The dated supported-limit records (2026-12-19 to 2026-12-24,
+   [coverage map](archive/qualification/2026-12-24-supported-limit-coverage.json))
+   carry over to the RC; they are not rerun on the frozen commit (owner
+   decision 2026-12-24). The hosted runs and the nightly installed-editor
+   limit suites re-prove correctness at the frozen commit.
 
 ## Known risks and manual checks
 
@@ -116,10 +139,12 @@ Owner decisions 2026-12-08:
 
 - **Real-device touch check (release checklist item).** Touch block dragging is
   qualified in CI with Playwright touch emulation (iOS WebKit and Android
-  Chromium device profiles). Before tagging a release candidate, a person
-  repeats the long-press block drag on one physical iOS device and one physical
-  Android device and records the result in the `final-rc` row. A failure is
-  triaged like any other release-candidate finding.
+  Chromium device profiles). On the frozen pre-tag commit, a person repeats
+  the long-press block drag on one physical iOS device (the iOS Simulator is
+  accepted by owner decision 2026-12-24) and one physical Android device. The
+  result is recorded in the `final-rc` row on the open ledger PR, which merges
+  after the tag is pushed. A failure is triaged like any other
+  release-candidate finding.
 - **Translations are not native-reviewed (known risk).** V1 ships the German,
   French, Spanish, Ukrainian and Arabic UI catalogs checked only by the
   contract tests ([UI_LOCALIZATION.md](UI_LOCALIZATION.md#shipped-translations)).
@@ -131,11 +156,14 @@ Owner decision 2026-12-12:
 - **Real-device OS input check (release checklist item).** OS input on a
   selected atom or at a gap is qualified in CI with simulated input in
   Chromium, Firefox and WebKit on macOS: synthetic composition events,
-  `insertText` and `insertReplacementText`. Before tagging a release
-  candidate, a person repeats three things on physical setups and records the
-  result in the `final-rc` row:
+  `insertText` and `insertReplacementText`. On the frozen pre-tag commit, a
+  person repeats three things on physical setups. The result is recorded in
+  the `final-rc` row on the open ledger PR, which merges after the tag is
+  pushed:
   - macOS dictation replacing a selected image and typing at a gap;
   - a mobile soft keyboard (one iOS and one Android device) doing the same;
+    the iOS Simulator's software keyboard is accepted for iOS (owner decision
+    2026-12-24);
   - Windows IME composition (Japanese or Chinese) doing the same. **Waived
     for V1 (owner decision 2026-12-23):** V1 relies on the automated
     composition-event tests in Chromium, Firefox and WebKit, and Windows IME
@@ -185,8 +213,20 @@ Owner decisions 2026-12-23:
   on by default there; macOS is a development platform
   ([private relay deployment](PRIVATE_RELAY_DEPLOYMENT.md#host-confinement)).
 
-Owner decision 2026-12-24:
+Owner decisions 2026-12-24:
 
+- **iOS Simulator as proof for the physical iOS checks.** The two iOS
+  checklist items, `touch-block-drag-ios` (long-press block drag) and
+  `os-input-ios-keyboard` (soft keyboard replacing a selected image and typing
+  at a gap), may run in Safari in the iOS Simulator instead of on a physical
+  iPhone or iPad ([RC device checklist](RC_DEVICE_CHECKLIST.md)). The Android
+  items and macOS dictation still need physical hardware.
+- **Record order.** The frozen-run results, device records and ledger edits
+  stay on an open PR. The tag is pushed from the frozen commit first, then
+  that ledger PR merges (see the release-candidate steps above).
+- **Supported-limit records carry over, and failed jobs may be rerun.** The
+  dated supported-limit records are not rerun on the frozen commit.
+  `gh run rerun --failed` on the same frozen commit is allowed for flaky jobs.
 - **Chromium renderer crash near 10,000 Undo entries (known risk).** The
   installed `undo-capacity` workload crashed the Chromium renderer once, just
   after reaching the 10,000-entry local Undo limit. That was one of the first

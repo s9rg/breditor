@@ -55,7 +55,7 @@ test("pilot session reports preserve reloads without carrying observations into 
   const rows=new Map(),storage={getItem:key=>rows.get(key),setItem:(key,value)=>rows.set(key,value)};
   const identity={participant:"alice",endpoint:"ws://127.0.0.1:49784/ws",codeSha256:"a".repeat(64)};
   const candidate={frontendSha256:"b".repeat(64),relaySha256:"c".repeat(64),
-    packages:pilotArchiveNames.map(name=>({name,version:"0.3.0-alpha.22",sha256:"f".repeat(64)}))};
+    packages:pilotArchiveNames.map(name=>({name,version:"0.3.0-rc.1",sha256:"f".repeat(64)}))};
   const legacy=openPilotSessionReport(identity,storage);
   legacy.record("disconnects");
   assert.equal(Object.hasOwn(legacy.snapshot(),"candidate"),false);

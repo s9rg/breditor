@@ -97,7 +97,8 @@ permission callout (the fixtures never trigger it), and mouse or
 context-menu Copy, Cut and Paste. The
 [2026-12-24 pre-qualification run on main](archive/qualification/2026-12-24-native-safari-webdriver-prequalification.json)
 is not the release-candidate run. The final run uses the frozen pre-tag
-commit.
+commit. Its record goes on the open ledger PR, which merges only after the tag
+is pushed from that commit (owner decision 2026-12-24).
 
 ## Start a disposable run
 

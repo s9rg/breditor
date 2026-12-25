@@ -1,6 +1,6 @@
 {
   "name": "@breditor/interchange",
-  "version": "0.3.0-alpha.22",
+  "version": "0.3.0-rc.1",
   "private": true,
   "description": "Explicit bounded HTML and Markdown interchange through Breditor's native semantic clipboard",
   "license": "MIT OR Apache-2.0",
@@ -56,7 +56,7 @@
     "parse5": "8.0.1"
   },
   "peerDependencies": {
-    "@breditor/experimental-rich-content": "0.3.0-alpha.22"
+    "@breditor/experimental-rich-content": "0.3.0-rc.1"
   },
   "peerDependenciesMeta": {
     "@breditor/experimental-rich-content": {"optional": true}

@@ -19,7 +19,7 @@ for package archives, consumer installs, and fixture logs. The checks resolve
 the directory before creating the fixture so the installation, custody checks,
 and reported paths agree when the directory is reached through a symlink.
 
-## Nightly and release-candidate tiers
+## Nightly, release-candidate and qualify tiers
 
 One dispatch of the candidate workflow runs a whole tier. The tier sets live in
 [`scripts/candidate-release/tiers.mjs`](../scripts/candidate-release/tiers.mjs)
@@ -46,10 +46,20 @@ the workflow file lists no shard or profile names.
   check. Together these cover the
   full engineering plan and the focused cold-start stage. The reviewed
   readiness ledger is a separate approval step.
+- **qualify** is manual only, for the frozen pre-tag qualification run
+  (owner decision 2026-12-24). It runs exactly the release-candidate jobs:
+  the same `prepare` job, the same 144 shards and the same focused profiles.
+  Only its `plan` job differs: it runs the plain, non-failing
+  `check-v1-readiness.mjs` audit instead of `--require-pre-rc`. The open
+  gates close from this run's own results, so the strict check cannot pass
+  before it. The qualify tier does not approve a release. The strict
+  `--require-pre-rc` check, and the release-candidate tier that runs it,
+  still guard the final tag.
 
 ```sh
 gh workflow run candidate-qualification.yml --ref "$CANDIDATE_REF" -f tier=nightly
 gh workflow run candidate-qualification.yml --ref "$CANDIDATE_REF" -f tier=release-candidate
+gh workflow run candidate-qualification.yml --ref freeze/v1-rc -f tier=qualify
 ```
 
 Leave `profile`, `shard` and `architecture` at their defaults for a tier.
@@ -107,7 +117,8 @@ single-shard runs:
   the groups) and about 16 runner-hours: about 1 for `prepare`, 12 to 13 for
   the four groups, 1 to 1.5 for `native` and 2.5 for the four browser
   matrices.
-- The release-candidate tier runs 153 qualification jobs. Its `prepare` job builds 31 stages
+- The release-candidate and qualify tiers each run 154 qualification jobs
+  (12 direct and 142 prepared, plus `plan` and `prepare`). The `prepare` job builds 31 stages
   in about an hour. Earlier estimates put the sharded full profile at about
   450 runner-hours. Building prerequisites once removes roughly 30 to 90 of
   them, so plan for about 350 to 420 runner-hours. At 20 concurrent jobs that
@@ -2428,7 +2439,7 @@ job builds and what PR CI leaves to this manual qualification.
 The manual workflow in
 [GitHub Actions](../.github/workflows/candidate-qualification.yml) defaults to the
 full profile and offers the functional profile explicitly; its `tier` input runs a
-whole tier instead (see [Nightly and release-candidate tiers](#nightly-and-release-candidate-tiers)). It has read-only
+whole tier instead (see [Nightly, release-candidate and qualify tiers](#nightly-release-candidate-and-qualify-tiers)). It has read-only
 repository permissions, exact upstream Action revisions and no retained checkout
 credentials, publishing or deployment step. Profile dispatch uses a validated
 environment value rather than interpolating input into a command.

@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "breditor-core"
-version = "0.3.0-alpha.22"
+version = "0.3.0-rc.1"
 dependencies = [
  "proptest",
  "regex-automata",
@@ -59,7 +59,7 @@ dependencies = [
 
 [[package]]
 name = "breditor-wasm"
-version = "0.3.0-alpha.22"
+version = "0.3.0-rc.1"
 dependencies = [
  "breditor-core",
  "js-sys",

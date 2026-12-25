@@ -13,7 +13,7 @@ This repository does not publish packages automatically. After a maintainer
 publishes the release, install the registry package with:
 
 ```sh
-npm install @breditor/wasm@0.3.0-alpha.22
+npm install @breditor/wasm@0.3.0-rc.1
 ```
 
 The package is ESM. Initialize it before calling any exported Rust function:
@@ -185,7 +185,7 @@ action-state, projection, undo/redo, and Session-V3 surfaces. Its exhaustive
 presentation only. See
 [`TEXT_SIZE_PRESETS.md`](../../docs/TEXT_SIZE_PRESETS.md).
 
-`0.3.0-alpha.22` retains that exact ABI 5 surface. Browser session-backup
+`0.3.0-rc.1` retains that exact ABI 5 surface. Browser session-backup
 export and restore use the existing explicit checkpoint getters and factories;
 they introduce no new Wasm member or durable generation. The earlier Entry,
 Checkpoint, Frame, tail, and storage-envelope V3 work lives in `breditor-core`;
