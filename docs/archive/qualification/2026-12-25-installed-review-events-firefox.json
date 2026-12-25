@@ -1,0 +1,318 @@
+{
+ "format": "breditor/installed-review-catalog-limits-record",
+ "formatVersion": 1,
+ "date": "2026-12-25",
+ "scope": "The 8,192 review event limit of a SharedReviewPersistentSession (docs/SUPPORTED_HISTORY_LIMITS.md, Client (shared sessions), Comments) in an installed SDK consumer in Playwright Firefox. It completes the Firefox column that 2026-12-24-installed-review-catalog-limits.json left open (that run was stopped at 5,632 events). Pass rule (owner, 2026-12-23): works at the limit, refuses one past it with its named error, changes nothing on refusal and reopens intact; timings are evidence only.",
+ "spec": "experiments/editor-browser-rollover/review-catalog-limits.spec.mjs",
+ "fixture": "scripts/fixtures/editor-consumer/review-catalog-limits.mjs",
+ "command": "BREDITOR_EDITOR_ROLLOVER_REVIEW_LIMITS=1 BREDITOR_EDITOR_ROLLOVER_LIMITS_ENGINE=firefox BREDITOR_EDITOR_ROLLOVER_REVIEW_LIMITS_ONLY=events BREDITOR_EDITOR_ROLLOVER_LIMITS_TIMEOUT_MS=64800000 nice -n 10 node node_modules/@playwright/test/cli.js test -c experiments/editor-browser-rollover/playwright.config.mjs",
+ "host": {
+  "cpu": "Apple M1 Pro",
+  "os": "macOS 26.6.2 (Darwin 25.6.0)",
+  "note": "One run, without the measurement lock and at nice 10 (owner-approved overnight run). Other agents' builds shared the host throughout; one-minute load averages seen at progress lines ranged from about 6 to 285 (and about 400 at one check), so the per-comment timings below are inflated by contention and are not comparable with the locked Chromium and WebKit runs.",
+  "engines": {
+   "firefox": "153.0"
+  }
+ },
+ "package": {
+  "commit": "a736c54c134f19f08348729ea75b001229807b9e",
+  "dirty": false,
+  "sha256": "5f9633a3bca950274104708dbcf8749bb6f69ec530f1173db46c48970d5c2ba1",
+  "archives": [
+   {
+    "name": "@breditor/browser",
+    "version": "0.3.0-alpha.22",
+    "sha256": "17056ca0d4c7e1ea8ebab289af5f439c8edf94d7f82354a67c7cb181dcd99843"
+   },
+   {
+    "name": "@breditor/experimental-rich-content",
+    "version": "0.3.0-alpha.22",
+    "sha256": "105e6b0e12740bc695bd01f8432265955fd15eaccaa3343cd4cea1aa6123919d"
+   },
+   {
+    "name": "@breditor/collaboration",
+    "version": "0.3.0-alpha.22",
+    "sha256": "88f787c6a35b4f167eaa9512efd4615514008d0b26caf13e0030132289b6c163"
+   },
+   {
+    "name": "@breditor/editor",
+    "version": "0.3.0-alpha.22",
+    "sha256": "dc163b00754eee5d790de4f4b26be53bd03117069307d418dcc37d973b95644b"
+   }
+  ],
+  "note": "Installed SDK built locally from origin/main a736c54c1 (npm run build; BREDITOR_EDITOR_ROLLOVER=1 node scripts/check-editor-package.mjs)."
+ },
+ "engines": {
+  "firefox": {
+   "scenarios": "events",
+   "runs": [
+    {
+     "run": 1,
+     "start": "2026-12-24T17:24:29Z",
+     "loadAtStart": 41.53,
+     "exit": 0,
+     "end": "2026-12-25T07:12:06Z",
+     "loadAtEnd": 12.02,
+     "durationMs": 49622562,
+     "measurementLock": false,
+     "nice": 10,
+     "playwright": {
+      "passed": 1,
+      "failed": 0
+     },
+     "progress": {
+      "note": "Time each 256-event progress line was first seen by a once-a-minute log watcher started after the 256 line; the fixture flushes after every 256 comments.",
+      "lines": [
+       {
+        "events": 512,
+        "seenBy": "2026-12-24T17:26:45Z",
+        "loadAverage1m": 78.18
+       },
+       {
+        "events": 768,
+        "seenBy": "2026-12-24T17:27:45Z",
+        "loadAverage1m": 238.34
+       },
+       {
+        "events": 1024,
+        "seenBy": "2026-12-24T17:30:45Z",
+        "loadAverage1m": 129.43
+       },
+       {
+        "events": 1280,
+        "seenBy": "2026-12-24T17:32:46Z",
+        "loadAverage1m": 32.55
+       },
+       {
+        "events": 1536,
+        "seenBy": "2026-12-24T17:35:46Z",
+        "loadAverage1m": 28.84
+       },
+       {
+        "events": 1792,
+        "seenBy": "2026-12-24T17:38:46Z",
+        "loadAverage1m": 14.44
+       },
+       {
+        "events": 2048,
+        "seenBy": "2026-12-24T17:43:46Z",
+        "loadAverage1m": 10.52
+       },
+       {
+        "events": 2304,
+        "seenBy": "2026-12-24T17:47:46Z",
+        "loadAverage1m": 6.39
+       },
+       {
+        "events": 2560,
+        "seenBy": "2026-12-24T17:53:46Z",
+        "loadAverage1m": 9.27
+       },
+       {
+        "events": 2816,
+        "seenBy": "2026-12-24T18:01:48Z",
+        "loadAverage1m": 51.5
+       },
+       {
+        "events": 3072,
+        "seenBy": "2026-12-24T18:18:52Z",
+        "loadAverage1m": 20.75
+       },
+       {
+        "events": 3328,
+        "seenBy": "2026-12-24T18:31:54Z",
+        "loadAverage1m": 19.95
+       },
+       {
+        "events": 3584,
+        "seenBy": "2026-12-24T18:47:55Z",
+        "loadAverage1m": 16.25
+       },
+       {
+        "events": 3840,
+        "seenBy": "2026-12-24T19:00:56Z",
+        "loadAverage1m": 6.21
+       },
+       {
+        "events": 4096,
+        "seenBy": "2026-12-24T19:12:56Z",
+        "loadAverage1m": 9.61
+       },
+       {
+        "events": 4352,
+        "seenBy": "2026-12-24T19:26:57Z",
+        "loadAverage1m": 22.64
+       },
+       {
+        "events": 4608,
+        "seenBy": "2026-12-24T19:42:57Z",
+        "loadAverage1m": 8.5
+       },
+       {
+        "events": 4864,
+        "seenBy": "2026-12-24T20:00:58Z",
+        "loadAverage1m": 12.63
+       },
+       {
+        "events": 5120,
+        "seenBy": "2026-12-24T20:19:59Z",
+        "loadAverage1m": 18.04
+       },
+       {
+        "events": 5376,
+        "seenBy": "2026-12-24T20:40:59Z",
+        "loadAverage1m": 15.56
+       },
+       {
+        "events": 5632,
+        "seenBy": "2026-12-24T21:03:00Z",
+        "loadAverage1m": 11.54
+       },
+       {
+        "events": 5888,
+        "seenBy": "2026-12-24T21:28:01Z",
+        "loadAverage1m": 17.9
+       },
+       {
+        "events": 6144,
+        "seenBy": "2026-12-24T22:30:27Z",
+        "loadAverage1m": 50.43
+       },
+       {
+        "events": 6400,
+        "seenBy": "2026-12-24T23:11:31Z",
+        "loadAverage1m": 107.41
+       },
+       {
+        "events": 6656,
+        "seenBy": "2026-12-24T23:56:36Z",
+        "loadAverage1m": 60.72
+       },
+       {
+        "events": 6912,
+        "seenBy": "2026-12-25T01:53:09Z",
+        "loadAverage1m": 101.28
+       },
+       {
+        "events": 7168,
+        "seenBy": "2026-12-25T02:58:20Z",
+        "loadAverage1m": 229.45
+       },
+       {
+        "events": 7424,
+        "seenBy": "2026-12-25T03:42:23Z",
+        "loadAverage1m": 59.64
+       },
+       {
+        "events": 7680,
+        "seenBy": "2026-12-25T04:32:27Z",
+        "loadAverage1m": 285.06
+       },
+       {
+        "events": 7936,
+        "seenBy": "2026-12-25T06:12:47Z",
+        "loadAverage1m": 160.36
+       },
+       {
+        "events": 8192,
+        "seenBy": "2026-12-25T07:11:55Z",
+        "loadAverage1m": 12.59
+       }
+      ]
+     },
+     "reports": [
+      {
+       "format": "breditor/installed-review-catalog-limits",
+       "formatVersion": 1,
+       "engine": "firefox",
+       "browser": "153.0",
+       "progress": [
+        "Loading the installed Wasm profile"
+       ],
+       "passed": true,
+       "limits": {
+        "events": 8192,
+        "reviewCheckpointBytes": 16777216,
+        "messageBytes": 16384,
+        "versions": 32,
+        "packetBytes": 4194304,
+        "recordBytes": 33554432
+       },
+       "scenarios": {
+        "events": {
+         "limit": 8192,
+         "events": 8192,
+         "reviewCheckpointBytes": 5803935,
+         "dispatch": {
+          "samples": 8192,
+          "p50Ms": 3611,
+          "p95Ms": 21046,
+          "maxMs": 79306,
+          "totalMs": 48745999
+         },
+         "dispatchFirst256": {
+          "samples": 256,
+          "p50Ms": 46,
+          "p95Ms": 200,
+          "maxMs": 253,
+          "totalMs": 17866
+         },
+         "dispatchLast256": {
+          "samples": 256,
+          "p50Ms": 11614,
+          "p95Ms": 25916,
+          "maxMs": 45442,
+          "totalMs": 3544836
+         },
+         "flushPer256": {
+          "samples": 32,
+          "p50Ms": 112,
+          "p95Ms": 684,
+          "maxMs": 804,
+          "totalMs": 6612
+         },
+         "outcome": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: events"
+          },
+          "undo": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: events"
+          }
+         },
+         "liveUnchanged": true,
+         "flushAfterRefusal": "saved",
+         "statusAfterRefusal": "saved",
+         "reopenMs": 1934,
+         "reopenedExactly": true,
+         "afterReopen": {
+          "comment": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: events"
+          },
+          "undo": {
+           "admitted": false,
+           "code": "breditor_shared.history_limit",
+           "message": "review resource limit: events"
+          }
+         },
+         "unchangedAfterSecondRefusal": true,
+         "recordBytes": 6849132,
+         "recordDigest": "a82f1c36b0fcac2518a73b864304dbf445048cb1e6b16625e4e1ea6e30204285"
+        }
+       },
+       "elapsedMs": 48757741
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "results": {
+  "events": "Firefox, one run (13 h 47 min): 8,192 create_thread comments admitted (review checkpoint 5,803,935 bytes, the same size and record digest as the 2026-12-24 Chromium run). The next comment and an Undo of a comment were both refused with review resource limit: events (breditor_shared.history_limit), the live session unchanged; flushed as saved, reopened exactly in 1.93 s and refused again after reopen. Comment p50 46 ms over the first 256 and 11.6 s over the last 256 on a contended host."
+ }
+}
