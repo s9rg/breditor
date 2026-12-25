@@ -1,0 +1,456 @@
+{
+ "format": "breditor/email-client-qualification",
+ "formatVersion": 1,
+ "corpus": {
+  "manifestSha256": "08babfb30d264a8b6cc9aed06fd782b5a87726a6d7d95d4071d58f02058394fa",
+  "build": {
+   "commit": "5a7ba8adfcb80cbfe30a2cb2c0c26945cf270bca",
+   "dirty": false,
+   "richRuntimeSha256": "3bd3db94bf8bf15607e46d196fdd775ffd3a8115bfd8ede812990f9136ba9a64",
+   "exporter": "packages/breditor-interchange/src/index.ts exportEmailHtml",
+   "owner": "compileStandardRichProfileV6"
+  }
+ },
+ "checkedBy": "Claude (coordinator agent) for the owner, eml-open in Apple Mail",
+ "date": "2026-12-24",
+ "clients": [
+  {
+   "id": "apple-mail-macos",
+   "required": true,
+   "version": "Apple Mail 16.0, macOS 26.6.2",
+   "method": "eml-open"
+  },
+  {
+   "id": "apple-mail-ios",
+   "required": true,
+   "version": "",
+   "method": ""
+  },
+  {
+   "id": "gmail-web",
+   "required": true,
+   "version": "",
+   "method": ""
+  },
+  {
+   "id": "gmail-mobile",
+   "required": true,
+   "version": "",
+   "method": ""
+  },
+  {
+   "id": "outlook-web",
+   "required": false,
+   "version": "",
+   "method": ""
+  },
+  {
+   "id": "outlook-desktop",
+   "required": false,
+   "version": "",
+   "method": ""
+  },
+  {
+   "id": "outlook-classic-windows",
+   "required": false,
+   "version": "",
+   "method": ""
+  }
+ ],
+ "results": [
+  {
+   "client": "apple-mail-macos",
+   "document": "01-text-and-headings",
+   "result": "pass",
+   "notes": "System dark mode on: Mail darkened the light message; text stays readable. Yellow highlight keeps a yellow background with light text in dark mode. Inbox preview line not observable via eml-open; preheader not visible in the body."
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "02-lists",
+   "result": "pass",
+   "notes": "Task list checkboxes render above their labels (checked and unchecked visible)."
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "03-tables",
+   "result": "pass"
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "04-images",
+   "result": "pass",
+   "notes": "Before PR #892 Mail showed the 4x4 GIF at intrinsic size (ignored width attribute); after #892 (inline width:Npx) all images show at authored size and the animation cycles. Embedded cid images shown without a prompt."
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "05-links-code-quotes",
+   "result": "pass",
+   "notes": "Link targets checked in the HTML source, not clicked; mailto not opened."
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "06-alignment",
+   "result": "pass"
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "07-rtl",
+   "result": "pass"
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "08-layout-preset",
+   "result": "pass",
+   "notes": "Dark mode inverts: page shows light, column dark olive; readable. Layout table has no grid lines after PR #892. Phone width not observable on macOS."
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "09-no-preset",
+   "result": "pass"
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "10-wide-table",
+   "result": "pass",
+   "notes": "Matches the Chromium reference at desktop width; phone width not observable on macOS."
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "01-text-and-headings",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "02-lists",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "03-tables",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "04-images",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "05-links-code-quotes",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "06-alignment",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "07-rtl",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "08-layout-preset",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "09-no-preset",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "10-wide-table",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-web",
+   "document": "01-text-and-headings",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-web",
+   "document": "02-lists",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-web",
+   "document": "03-tables",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-web",
+   "document": "04-images",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-web",
+   "document": "05-links-code-quotes",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-web",
+   "document": "06-alignment",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-web",
+   "document": "07-rtl",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-web",
+   "document": "08-layout-preset",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-web",
+   "document": "09-no-preset",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-web",
+   "document": "10-wide-table",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "01-text-and-headings",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "02-lists",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "03-tables",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "04-images",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "05-links-code-quotes",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "06-alignment",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "07-rtl",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "08-layout-preset",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "09-no-preset",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "10-wide-table",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-web",
+   "document": "01-text-and-headings",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-web",
+   "document": "02-lists",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-web",
+   "document": "03-tables",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-web",
+   "document": "04-images",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-web",
+   "document": "05-links-code-quotes",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-web",
+   "document": "06-alignment",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-web",
+   "document": "07-rtl",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-web",
+   "document": "08-layout-preset",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-web",
+   "document": "09-no-preset",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-web",
+   "document": "10-wide-table",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "01-text-and-headings",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "02-lists",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "03-tables",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "04-images",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "05-links-code-quotes",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "06-alignment",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "07-rtl",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "08-layout-preset",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "09-no-preset",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "10-wide-table",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "01-text-and-headings",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "02-lists",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "03-tables",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "04-images",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "05-links-code-quotes",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "06-alignment",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "07-rtl",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "08-layout-preset",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "09-no-preset",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "10-wide-table",
+   "result": "n/a",
+   "notes": "Waived for V1 (owner decision 2026-12-23)"
+  }
+ ],
+ "summary": {
+  "pass": 10,
+  "fail": 0,
+  "na": 30,
+  "pending": 30
+ },
+ "verdict": "incomplete",
+ "problems": []
+}

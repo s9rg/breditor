@@ -63,6 +63,13 @@ readiness audit, while the strict `--require-pre-rc` check still guards the tag
   and app), which remain owner-run checks. `exportEmailHtml` output is
   unchanged. See [Email client qualification](docs/EMAIL_CLIENT_QUALIFICATION.md).
 
+- **Apple Mail on macOS passes the email client corpus.** Apple Mail 16.0 on
+  macOS 26.6.2 shows all ten corpus messages correctly (opened as `.eml`
+  files, nothing sent), after the image width and layout-table fixes above.
+  The record is in `docs/archive/qualification/`. Gmail (web and app) and
+  Apple Mail on iOS are still owner-run checks, so email rendering stays
+  partial. See [Email client qualification](docs/EMAIL_CLIENT_QUALIFICATION.md).
+
 - **A room mirror that fails to start is no longer charged to the caller.**
   With document-server edit isolation, a mirror that crashed or missed the
   deadline while being seeded with the room's replica (a fresh worker's first
