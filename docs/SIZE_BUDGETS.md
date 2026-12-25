@@ -57,12 +57,12 @@ the others. The release-candidate tier must measure each budget on the exact
 candidate artifacts. Workloads at the remaining supported limits (for example
 8 MiB of text and the 10,000 property-value table in every engine) need
 recorded runs before the `performance-and-size` gate passes. The
-[coverage map](archive/qualification/2026-12-24-supported-limit-coverage.json)
+[coverage map](archive/qualification/2026-12-25-supported-limit-coverage.json)
 lists each supported limit with its records per engine and the limits that
-still have none; `node scripts/check-supported-limit-coverage.mjs` checks it
+still have none (since 2026-12-25, none); `node scripts/check-supported-limit-coverage.mjs` checks it
 against the limit tables in SUPPORTED_LIMITS.md and
 SUPPORTED_HISTORY_LIMITS.md. It supersedes the
-[2026-12-23 map](archive/qualification/2026-12-23-supported-limit-coverage.json). See [Remaining supported limits by engine](#remaining-supported-limits-by-engine).
+[2026-12-24 map](archive/qualification/2026-12-24-supported-limit-coverage.json). See [Remaining supported limits by engine](#remaining-supported-limits-by-engine).
 
 The reference application had grown to 228,193 gzip bytes, over its 225,000
 budget. Language direction tables (#420) added 2,394 bytes and the shared
@@ -1564,9 +1564,16 @@ WebKit ranges over three runs.
     resource limit: events` (`breditor_shared.history_limit`). Each
     comment's cost grows with the retained events: about 5 ms for the first
     256 and 0.93–0.94 s p50 for the last 256, so each run took about
-    50 minutes. The Firefox run was stopped after 4 h 37 min with 5,632 events
-    admitted and no error, about 5 hours short of the limit. Firefox
-    has no record at 8,192 events.
+    50 minutes. A first Firefox run was stopped after 4 h 37 min with 5,632
+    events admitted and no error. On 2026-12-25 a second Firefox run, from
+    an installed SDK built from a736c54c1 without the measurement lock and
+    at nice 10 on a host loaded by other agents' builds, admitted all 8,192
+    comments in 13 h 47 min and refused the next comment and an Undo with
+    the same error. The live session was unchanged, it reopened exactly in
+    1.93 s with the same record digest as Chromium, and it refused both
+    again after reopen. A comment took p50 46 ms over the first 256 and
+    11.6 s over the last 256; host contention inflated those timings, so
+    they are not comparable with the locked runs.
   - 32 named versions saved (p95 7–15 / 6 / 4–5 ms). The 33rd was refused
     with `review_record_budget`.
   - 30 versions of 1,059,303-byte packets filled the paired record to
@@ -1604,6 +1611,7 @@ WebKit ranges over three runs.
   joins through one catch-up frame whose engine payload is bounded at 1 MiB.
 
 [Comment and version catalog record](archive/qualification/2026-12-24-installed-review-catalog-limits.json)
+[Firefox review events record](archive/qualification/2026-12-25-installed-review-events-firefox.json)
 [Original journal record](archive/qualification/2026-12-24-installed-shared-journal-limits-engines.json)
 [Relay version catalog record](archive/qualification/2026-12-24-native-relay-version-catalog-limits.json)
 

@@ -76,11 +76,19 @@ limit, so the hard bound is never part of normal operation.
   its named error, unchanged and reopened exactly. 8,192 comment events were
   reached and the next refused in Chromium and WebKit (about 50 minutes
   each, because each comment's cost grows with the retained events); the
-  Firefox run was stopped at 5,632 events. The largest
+  first Firefox run was stopped at 5,632 events. The largest
   packet a shared owner can capture is 4,112,032 bytes because its causal
   view is bounded at 4 MiB; a padded packet past 4 MiB is refused
   ([spec](../experiments/editor-browser-rollover/review-catalog-limits.spec.mjs),
   [summary](SIZE_BUDGETS.md#comment-version-catalog-and-original-journal-limits)).
+- [`2026-12-25-installed-review-events-firefox.json`](archive/qualification/2026-12-25-installed-review-events-firefox.json):
+  8,192 comment events in Firefox, one run of 13 h 47 min without the
+  measurement lock: the next comment and an Undo of a comment were refused
+  with `review resource limit: events`, unchanged, and the session reopened
+  exactly in 1.93 s. Run it with `BREDITOR_EDITOR_ROLLOVER_REVIEW_LIMITS=1
+  BREDITOR_EDITOR_ROLLOVER_LIMITS_ENGINE=firefox
+  BREDITOR_EDITOR_ROLLOVER_REVIEW_LIMITS_ONLY=events` and a
+  `BREDITOR_EDITOR_ROLLOVER_LIMITS_TIMEOUT_MS` above the expected run time.
 - [`2026-12-24-native-relay-version-catalog-limits.json`](archive/qualification/2026-12-24-native-relay-version-catalog-limits.json):
   1,024 relay versions and 69 packets of 962,544 bytes (66,415,536 bytes),
   the next refused with `version catalog budget` and a padded packet past
