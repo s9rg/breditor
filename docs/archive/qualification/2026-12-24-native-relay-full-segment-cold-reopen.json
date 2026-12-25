@@ -1,0 +1,1095 @@
+{
+ "format": "breditor/native-relay-full-segment-cold-reopen",
+ "formatVersion": 1,
+ "measuredAt": "2026-12-25T01:38:39Z",
+ "scope": [
+  "Re-measures the cold reopen of one generation-log relay room filled to its 258,049-record retained bound, after the 2026-12-24 replay changes (docs/archive/qualification/2026-12-24-native-relay-restart-scaling.json). The earlier figure, 294 s, came from docs/archive/qualification/2026-12-23-native-relay-limit-costs.json, measured before PR #867 and before those changes.",
+  "Run A is the same opt-in workload as that record's full run, unchanged: room::limit_costs_tests::limit_costs_retained_log in experiments/relay/src/room/limit_costs_tests.rs (layout V3 standard profile, 100 real group admissions, the rest owner role changes, filled until the typed refusal, then one timed Room::open_log_generations and an exact comparison of descriptor, catch-up and capacity).",
+  "Runs B1-B3 time the same bound three times on one set of bytes with the existing restart-scaling harness: room::restart_scaling_tests::restart_scaling_role_changes with BREDITOR_RELAY_RESTART_ROLES=258049 and BREDITOR_RELAY_RESTART_FIXTURES set. B1 builds a 258,049-record role-change room (seed plus 258,048 owner role changes, layout V3 standard atomic profile) and keeps it; B1, B2 and B3 each copy it to a fresh directory, time a cold reopen, check it against the live room's next sequence, terminal digest, catch-up SHA-256 and document SHA-256, then replay again with phases timed.",
+  "Rooms live on the internal APFS SSD under the system temporary directory; every durable append is a real sync_all (F_FULLFSYNC on macOS). Reopens in B read freshly copied files, so the OS page cache is warm, as it also was for the reopen in run A and in the 2026-12-23 run.",
+  "No Rust, limit, format or budget changed. No budget applies; these are informational measurements."
+ ],
+ "measurementSource": {
+  "commit": "1138a2655b5e0d5d774980e5822f7aebcad30424",
+  "dirty": false,
+  "experimentsRelayTree": "6ec702d59a552ef903161296b93aa5e7b8638b06",
+  "experimentsRelaySrcTree": "5cc36dcdac79e05eb84768358807c16fe7d74c4c",
+  "cratesBreditorCollaborationSrcTree": "91e3c8b694f64a9a27797940a1993ed188ef401f",
+  "experimentsCollaborationTree": "4c4940d2d52220208ae2b0a6ffd6bcbd50e20160",
+  "build": "cd experiments/relay && CARGO_INCREMENTAL=0 cargo test --release --lib --no-run, rustc 1.98.0 (88d9e12ae 2026-08-18), built under a build slot that was released before any timed run",
+  "commands": [
+   "/usr/bin/time -l <test binary> room::limit_costs_tests::limit_costs_retained_log --exact --ignored --nocapture --test-threads=1",
+   "BREDITOR_RELAY_RESTART_ROLES=258049 BREDITOR_RELAY_RESTART_FIXTURES=<dir> /usr/bin/time -l <test binary> room::restart_scaling_tests::restart_scaling_role_changes --exact --ignored --nocapture --test-threads=1 (three times; the first builds the fixture)"
+  ]
+ },
+ "host": {
+  "platform": "darwin",
+  "architecture": "arm64",
+  "cpu": "Apple M1 Pro",
+  "logicalCpus": 10,
+  "memoryBytes": 34359738368,
+  "osProduct": "macOS 26.6.2 (25G83)",
+  "osRelease": "25.6.0",
+  "storage": "internal APFS SSD (system temporary directory)",
+  "sharedHost": "The host was shared and heavily loaded. A nice'd headless Firefox overnight run, an unrelated virtual machine, several unrelated CPU-bound processes and other agents' work ran throughout; load averages were 52.9 to 210 (1-minute) at the run boundaries below. This agent held the shared measurement lock (scratchpad measure.lock) for every run and no build slot; other agents' builds were not otherwise excluded. Fsync-bound fill times are inflated by the load; the reopens are short and CPU-light, but are not a quiet-host figure."
+ },
+ "runs": [
+  {
+   "run": "A",
+   "workload": "limit_costs_retained_log",
+   "startedAt": "2026-12-24T23:51:58Z",
+   "finishedAt": "2026-12-25T00:51:56Z",
+   "loadAverageBeforeAndAfter": [
+    "210.05 103.17 74.81",
+    "94.61 104.35 99.24"
+   ],
+   "note": "The fill and the reopen run in one process, so the load average was recorded only at the process boundaries, not immediately around the reopen.",
+   "process": {
+    "wallSeconds": 3597.68,
+    "maximumResidentSetBytes": 21118976,
+    "peakMemoryFootprintBytes": 12730752
+   },
+   "testsPassed": 1
+  },
+  {
+   "run": "B1",
+   "workload": "restart_scaling_role_changes at 258,049 records",
+   "startedAt": "2026-12-25T00:51:56Z",
+   "finishedAt": "2026-12-25T01:38:33Z",
+   "loadAverageBeforeAndAfter": [
+    "94.61 104.35 99.24",
+    "52.89 52.87 65.21"
+   ],
+   "process": {
+    "wallSeconds": 2797.49,
+    "maximumResidentSetBytes": 15679488,
+    "peakMemoryFootprintBytes": 7733608
+   },
+   "testsPassed": 1,
+   "builtFixture": true
+  },
+  {
+   "run": "B2",
+   "workload": "restart_scaling_role_changes at 258,049 records",
+   "startedAt": "2026-12-25T01:38:33Z",
+   "finishedAt": "2026-12-25T01:38:36Z",
+   "loadAverageBeforeAndAfter": [
+    "52.89 52.87 65.21",
+    "53.62 53.02 65.19"
+   ],
+   "process": {
+    "wallSeconds": 2.64,
+    "maximumResidentSetBytes": 14647296,
+    "peakMemoryFootprintBytes": 5783912
+   },
+   "testsPassed": 1,
+   "builtFixture": false
+  },
+  {
+   "run": "B3",
+   "workload": "restart_scaling_role_changes at 258,049 records",
+   "startedAt": "2026-12-25T01:38:36Z",
+   "finishedAt": "2026-12-25T01:38:39Z",
+   "loadAverageBeforeAndAfter": [
+    "53.62 53.02 65.19",
+    "53.62 53.02 65.19"
+   ],
+   "process": {
+    "wallSeconds": 2.52,
+    "maximumResidentSetBytes": 15040512,
+    "peakMemoryFootprintBytes": 5669224
+   },
+   "testsPassed": 1,
+   "builtFixture": false
+  }
+ ],
+ "results": {
+  "fullWorkload": {
+   "reachedRecords": 258049,
+   "hardBoundReached": true,
+   "refusals": {
+    "group admission at the hard bound": "physical rotation generation or capacity",
+    "role change at the hard bound": {
+     "atRecord": 258049,
+     "code": "physical rotation generation or capacity"
+    },
+    "unchanged": true
+   },
+   "reportedRetainedRecords": {
+    "atRecord": "53",
+    "recordsRemaining": 257996,
+    "total": 258049
+   },
+   "sealedGenerations": 62,
+   "reopenMs": 1895.153,
+   "reopenedAtLastDurableCut": true,
+   "fill": {
+    "totalMs": 3592336.43,
+    "slowestAppend": {
+     "atRecord": 144256,
+     "ms": 3932.844
+    },
+    "perWindowAppendP50MsRange": [
+     4.925,
+     13.606
+    ],
+    "perWindowAppendP95MsRange": [
+     13.244,
+     72.019
+    ],
+    "windows": [
+     {
+      "append": {
+       "maxMs": 81.366,
+       "p50Ms": 5.351,
+       "p95Ms": 15.555,
+       "samples": 4043,
+       "totalMs": 28312.701
+      },
+      "throughRecord": 4096
+     },
+     {
+      "append": {
+       "maxMs": 159.689,
+       "p50Ms": 5.571,
+       "p95Ms": 16.329,
+       "samples": 4096,
+       "totalMs": 29469.833
+      },
+      "throughRecord": 8192
+     },
+     {
+      "append": {
+       "maxMs": 322.682,
+       "p50Ms": 5.343,
+       "p95Ms": 21.694,
+       "samples": 4096,
+       "totalMs": 34463.423
+      },
+      "throughRecord": 12288
+     },
+     {
+      "append": {
+       "maxMs": 343.088,
+       "p50Ms": 4.925,
+       "p95Ms": 17.005,
+       "samples": 4096,
+       "totalMs": 27966.476
+      },
+      "throughRecord": 16384
+     },
+     {
+      "append": {
+       "maxMs": 163.728,
+       "p50Ms": 5.03,
+       "p95Ms": 16.628,
+       "samples": 4096,
+       "totalMs": 28578.97
+      },
+      "throughRecord": 20480
+     },
+     {
+      "append": {
+       "maxMs": 294.653,
+       "p50Ms": 5.017,
+       "p95Ms": 16.715,
+       "samples": 4096,
+       "totalMs": 28616.431
+      },
+      "throughRecord": 24576
+     },
+     {
+      "append": {
+       "maxMs": 144.521,
+       "p50Ms": 5.075,
+       "p95Ms": 15.33,
+       "samples": 4096,
+       "totalMs": 27478.364
+      },
+      "throughRecord": 28672
+     },
+     {
+      "append": {
+       "maxMs": 202.248,
+       "p50Ms": 5.608,
+       "p95Ms": 21.659,
+       "samples": 4096,
+       "totalMs": 33881.771
+      },
+      "throughRecord": 32768
+     },
+     {
+      "append": {
+       "maxMs": 156.236,
+       "p50Ms": 4.979,
+       "p95Ms": 13.244,
+       "samples": 4096,
+       "totalMs": 25982.696
+      },
+      "throughRecord": 36864
+     },
+     {
+      "append": {
+       "maxMs": 617.272,
+       "p50Ms": 5.406,
+       "p95Ms": 19.368,
+       "samples": 4096,
+       "totalMs": 32850.455
+      },
+      "throughRecord": 40960
+     },
+     {
+      "append": {
+       "maxMs": 253.848,
+       "p50Ms": 5.574,
+       "p95Ms": 21.712,
+       "samples": 4096,
+       "totalMs": 34599.746
+      },
+      "throughRecord": 45056
+     },
+     {
+      "append": {
+       "maxMs": 324.177,
+       "p50Ms": 5.975,
+       "p95Ms": 21.123,
+       "samples": 4096,
+       "totalMs": 34657.858
+      },
+      "throughRecord": 49152
+     },
+     {
+      "append": {
+       "maxMs": 114.738,
+       "p50Ms": 5.708,
+       "p95Ms": 16.397,
+       "samples": 4096,
+       "totalMs": 30050.574
+      },
+      "throughRecord": 53248
+     },
+     {
+      "append": {
+       "maxMs": 280.552,
+       "p50Ms": 6.464,
+       "p95Ms": 22.258,
+       "samples": 4096,
+       "totalMs": 38423.267
+      },
+      "throughRecord": 57344
+     },
+     {
+      "append": {
+       "maxMs": 301.016,
+       "p50Ms": 7.187,
+       "p95Ms": 34.827,
+       "samples": 4096,
+       "totalMs": 49102.758
+      },
+      "throughRecord": 61440
+     },
+     {
+      "append": {
+       "maxMs": 218.912,
+       "p50Ms": 6.803,
+       "p95Ms": 25.222,
+       "samples": 4096,
+       "totalMs": 40248.087
+      },
+      "throughRecord": 65536
+     },
+     {
+      "append": {
+       "maxMs": 159.536,
+       "p50Ms": 6.362,
+       "p95Ms": 18.043,
+       "samples": 4096,
+       "totalMs": 33873.524
+      },
+      "throughRecord": 69632
+     },
+     {
+      "append": {
+       "maxMs": 276.339,
+       "p50Ms": 6.498,
+       "p95Ms": 20.912,
+       "samples": 4096,
+       "totalMs": 36233.932
+      },
+      "throughRecord": 73728
+     },
+     {
+      "append": {
+       "maxMs": 128.818,
+       "p50Ms": 6.764,
+       "p95Ms": 24.033,
+       "samples": 4096,
+       "totalMs": 39457.955
+      },
+      "throughRecord": 77824
+     },
+     {
+      "append": {
+       "maxMs": 216.248,
+       "p50Ms": 6.863,
+       "p95Ms": 23.636,
+       "samples": 4096,
+       "totalMs": 39190.325
+      },
+      "throughRecord": 81920
+     },
+     {
+      "append": {
+       "maxMs": 204.466,
+       "p50Ms": 6.826,
+       "p95Ms": 23.879,
+       "samples": 4096,
+       "totalMs": 39911.62
+      },
+      "throughRecord": 86016
+     },
+     {
+      "append": {
+       "maxMs": 575.693,
+       "p50Ms": 6.335,
+       "p95Ms": 20.534,
+       "samples": 4096,
+       "totalMs": 36480.082
+      },
+      "throughRecord": 90112
+     },
+     {
+      "append": {
+       "maxMs": 261.724,
+       "p50Ms": 6.254,
+       "p95Ms": 20.501,
+       "samples": 4096,
+       "totalMs": 36020.471
+      },
+      "throughRecord": 94208
+     },
+     {
+      "append": {
+       "maxMs": 389.665,
+       "p50Ms": 7.238,
+       "p95Ms": 31.271,
+       "samples": 4096,
+       "totalMs": 46475.693
+      },
+      "throughRecord": 98304
+     },
+     {
+      "append": {
+       "maxMs": 234.853,
+       "p50Ms": 6.227,
+       "p95Ms": 17.326,
+       "samples": 4096,
+       "totalMs": 34107.296
+      },
+      "throughRecord": 102400
+     },
+     {
+      "append": {
+       "maxMs": 156.641,
+       "p50Ms": 6.644,
+       "p95Ms": 21.757,
+       "samples": 4096,
+       "totalMs": 37613.69
+      },
+      "throughRecord": 106496
+     },
+     {
+      "append": {
+       "maxMs": 251.721,
+       "p50Ms": 6.594,
+       "p95Ms": 22.244,
+       "samples": 4096,
+       "totalMs": 38146.296
+      },
+      "throughRecord": 110592
+     },
+     {
+      "append": {
+       "maxMs": 411.848,
+       "p50Ms": 7.521,
+       "p95Ms": 36.984,
+       "samples": 4096,
+       "totalMs": 51369.975
+      },
+      "throughRecord": 114688
+     },
+     {
+      "append": {
+       "maxMs": 269.683,
+       "p50Ms": 6.901,
+       "p95Ms": 20.954,
+       "samples": 4096,
+       "totalMs": 38069.712
+      },
+      "throughRecord": 118784
+     },
+     {
+      "append": {
+       "maxMs": 247.235,
+       "p50Ms": 7.36,
+       "p95Ms": 29.836,
+       "samples": 4096,
+       "totalMs": 45926.048
+      },
+      "throughRecord": 122880
+     },
+     {
+      "append": {
+       "maxMs": 295.869,
+       "p50Ms": 7.335,
+       "p95Ms": 24.123,
+       "samples": 4096,
+       "totalMs": 41441.249
+      },
+      "throughRecord": 126976
+     },
+     {
+      "append": {
+       "maxMs": 276.073,
+       "p50Ms": 7.363,
+       "p95Ms": 25.113,
+       "samples": 4096,
+       "totalMs": 42485.06
+      },
+      "throughRecord": 131072
+     },
+     {
+      "append": {
+       "maxMs": 699.336,
+       "p50Ms": 7.008,
+       "p95Ms": 21.648,
+       "samples": 4096,
+       "totalMs": 40068.213
+      },
+      "throughRecord": 135168
+     },
+     {
+      "append": {
+       "maxMs": 212.185,
+       "p50Ms": 7.577,
+       "p95Ms": 27.367,
+       "samples": 4096,
+       "totalMs": 44110.267
+      },
+      "throughRecord": 139264
+     },
+     {
+      "append": {
+       "maxMs": 292.131,
+       "p50Ms": 8.527,
+       "p95Ms": 37.294,
+       "samples": 4096,
+       "totalMs": 55191.1
+      },
+      "throughRecord": 143360
+     },
+     {
+      "append": {
+       "maxMs": 3932.844,
+       "p50Ms": 8.396,
+       "p95Ms": 34.905,
+       "samples": 4096,
+       "totalMs": 59053.583
+      },
+      "throughRecord": 147456
+     },
+     {
+      "append": {
+       "maxMs": 248.321,
+       "p50Ms": 7.06,
+       "p95Ms": 19.755,
+       "samples": 4096,
+       "totalMs": 37578.485
+      },
+      "throughRecord": 151552
+     },
+     {
+      "append": {
+       "maxMs": 222.746,
+       "p50Ms": 7.714,
+       "p95Ms": 25.939,
+       "samples": 4096,
+       "totalMs": 44678.72
+      },
+      "throughRecord": 155648
+     },
+     {
+      "append": {
+       "maxMs": 230.068,
+       "p50Ms": 8.102,
+       "p95Ms": 29.073,
+       "samples": 4096,
+       "totalMs": 49818.381
+      },
+      "throughRecord": 159744
+     },
+     {
+      "append": {
+       "maxMs": 404.763,
+       "p50Ms": 7.463,
+       "p95Ms": 23.561,
+       "samples": 4096,
+       "totalMs": 42458.501
+      },
+      "throughRecord": 163840
+     },
+     {
+      "append": {
+       "maxMs": 373.729,
+       "p50Ms": 7.861,
+       "p95Ms": 28.265,
+       "samples": 4096,
+       "totalMs": 47049.077
+      },
+      "throughRecord": 167936
+     },
+     {
+      "append": {
+       "maxMs": 331.65,
+       "p50Ms": 8.697,
+       "p95Ms": 34.999,
+       "samples": 4096,
+       "totalMs": 53217.131
+      },
+      "throughRecord": 172032
+     },
+     {
+      "append": {
+       "maxMs": 257.275,
+       "p50Ms": 8.538,
+       "p95Ms": 39.415,
+       "samples": 4096,
+       "totalMs": 57319.656
+      },
+      "throughRecord": 176128
+     },
+     {
+      "append": {
+       "maxMs": 241.062,
+       "p50Ms": 8.34,
+       "p95Ms": 44.242,
+       "samples": 4096,
+       "totalMs": 57277.003
+      },
+      "throughRecord": 180224
+     },
+     {
+      "append": {
+       "maxMs": 461.784,
+       "p50Ms": 8.313,
+       "p95Ms": 36.8,
+       "samples": 4096,
+       "totalMs": 53900.344
+      },
+      "throughRecord": 184320
+     },
+     {
+      "append": {
+       "maxMs": 335.215,
+       "p50Ms": 11.588,
+       "p95Ms": 57.571,
+       "samples": 4096,
+       "totalMs": 74810.113
+      },
+      "throughRecord": 188416
+     },
+     {
+      "append": {
+       "maxMs": 992.747,
+       "p50Ms": 13.606,
+       "p95Ms": 72.019,
+       "samples": 4096,
+       "totalMs": 91237.403
+      },
+      "throughRecord": 192512
+     },
+     {
+      "append": {
+       "maxMs": 492.636,
+       "p50Ms": 11.028,
+       "p95Ms": 64.903,
+       "samples": 4096,
+       "totalMs": 79688.265
+      },
+      "throughRecord": 196608
+     },
+     {
+      "append": {
+       "maxMs": 540.314,
+       "p50Ms": 9.362,
+       "p95Ms": 56.197,
+       "samples": 4046,
+       "totalMs": 65447.874
+      },
+      "throughRecord": 200704
+     },
+     {
+      "append": {
+       "maxMs": 530.587,
+       "p50Ms": 9.534,
+       "p95Ms": 53.354,
+       "samples": 4096,
+       "totalMs": 66125.312
+      },
+      "throughRecord": 204800
+     },
+     {
+      "append": {
+       "maxMs": 757.199,
+       "p50Ms": 9.261,
+       "p95Ms": 57.777,
+       "samples": 4096,
+       "totalMs": 68716.955
+      },
+      "throughRecord": 208896
+     },
+     {
+      "append": {
+       "maxMs": 367.559,
+       "p50Ms": 8.688,
+       "p95Ms": 43.181,
+       "samples": 4096,
+       "totalMs": 59474.447
+      },
+      "throughRecord": 212992
+     },
+     {
+      "append": {
+       "maxMs": 268.401,
+       "p50Ms": 8.841,
+       "p95Ms": 35.421,
+       "samples": 4096,
+       "totalMs": 55208.409
+      },
+      "throughRecord": 217088
+     },
+     {
+      "append": {
+       "maxMs": 844.488,
+       "p50Ms": 9.766,
+       "p95Ms": 43.376,
+       "samples": 4096,
+       "totalMs": 62549.442
+      },
+      "throughRecord": 221184
+     },
+     {
+      "append": {
+       "maxMs": 596.85,
+       "p50Ms": 8.675,
+       "p95Ms": 32.469,
+       "samples": 4096,
+       "totalMs": 53225.471
+      },
+      "throughRecord": 225280
+     },
+     {
+      "append": {
+       "maxMs": 262.953,
+       "p50Ms": 8.915,
+       "p95Ms": 39.286,
+       "samples": 4096,
+       "totalMs": 57109.775
+      },
+      "throughRecord": 229376
+     },
+     {
+      "append": {
+       "maxMs": 436.335,
+       "p50Ms": 8.829,
+       "p95Ms": 36.7,
+       "samples": 4096,
+       "totalMs": 55889.216
+      },
+      "throughRecord": 233472
+     },
+     {
+      "append": {
+       "maxMs": 284.019,
+       "p50Ms": 8.899,
+       "p95Ms": 32.013,
+       "samples": 4096,
+       "totalMs": 54294.922
+      },
+      "throughRecord": 237568
+     },
+     {
+      "append": {
+       "maxMs": 313.239,
+       "p50Ms": 9.204,
+       "p95Ms": 38.667,
+       "samples": 4096,
+       "totalMs": 60274.182
+      },
+      "throughRecord": 241664
+     },
+     {
+      "append": {
+       "maxMs": 222.632,
+       "p50Ms": 7.905,
+       "p95Ms": 15.597,
+       "samples": 4096,
+       "totalMs": 41041.532
+      },
+      "throughRecord": 245760
+     },
+     {
+      "append": {
+       "maxMs": 249.81,
+       "p50Ms": 8.282,
+       "p95Ms": 21.638,
+       "samples": 4096,
+       "totalMs": 45035.518
+      },
+      "throughRecord": 249856
+     },
+     {
+      "append": {
+       "maxMs": 376.997,
+       "p50Ms": 9.01,
+       "p95Ms": 37.786,
+       "samples": 4096,
+       "totalMs": 56768.657
+      },
+      "throughRecord": 253952
+     },
+     {
+      "append": {
+       "maxMs": 844.561,
+       "p50Ms": 9.406,
+       "p95Ms": 31.165,
+       "samples": 4096,
+       "totalMs": 54192.624
+      },
+      "throughRecord": 258048
+     }
+    ]
+   },
+   "firstAdmissions": {
+    "admit": {
+     "maxMs": 60.316,
+     "p50Ms": 12.857,
+     "p95Ms": 31.922,
+     "samples": 50,
+     "totalMs": 762.42
+    },
+    "atRecord": 53
+   },
+   "atSupportedGroups": {
+    "admissions": {
+     "admit": {
+      "maxMs": 166.152,
+      "p50Ms": 15.247,
+      "p95Ms": 90.374,
+      "samples": 50,
+      "totalMs": 1265.385
+     },
+     "atRecord": 199999
+    },
+    "capacityAfter": {
+     "format": "breditor/relay-room-storage-capacity",
+     "formatVersion": 1,
+     "log": {
+      "active": {
+       "framedBytesRemaining": 267169982,
+       "recordsRemaining": 706
+      },
+      "maxRecordPayloadBytes": 20971520,
+      "nextSequence": "199999",
+      "retained": {
+       "framedBytesRemaining": 466581804,
+       "recordsRemaining": 58050
+      },
+      "rotation": {
+       "canRotate": true,
+       "continuationFilesRemaining": 14,
+       "stagingAvailable": true,
+       "unpublishedStages": 0
+      },
+      "terminalDigest": [
+       88,
+       78,
+       88,
+       131,
+       238,
+       36,
+       198,
+       49,
+       189,
+       12,
+       60,
+       220,
+       240,
+       81,
+       87,
+       175,
+       120,
+       213,
+       102,
+       165,
+       255,
+       205,
+       36,
+       94,
+       153,
+       237,
+       103,
+       193,
+       151,
+       127,
+       106,
+       64
+      ]
+     },
+     "rasters": {
+      "assetsRemaining": 1024,
+      "maxAssetPayloadBytes": 10485760,
+      "payloadBytesRemaining": 268435456
+     }
+    },
+    "capacityBefore": {
+     "format": "breditor/relay-room-storage-capacity",
+     "formatVersion": 1,
+     "log": {
+      "active": {
+       "framedBytesRemaining": 267262403,
+       "recordsRemaining": 756
+      },
+      "maxRecordPayloadBytes": 20971520,
+      "nextSequence": "199949",
+      "retained": {
+       "framedBytesRemaining": 466674225,
+       "recordsRemaining": 58100
+      },
+      "rotation": {
+       "canRotate": true,
+       "continuationFilesRemaining": 14,
+       "stagingAvailable": true,
+       "unpublishedStages": 0
+      },
+      "terminalDigest": [
+       12,
+       185,
+       106,
+       91,
+       111,
+       56,
+       105,
+       102,
+       55,
+       154,
+       215,
+       81,
+       83,
+       246,
+       20,
+       248,
+       183,
+       229,
+       144,
+       80,
+       45,
+       96,
+       244,
+       85,
+       201,
+       232,
+       95,
+       91,
+       67,
+       34,
+       83,
+       189
+      ]
+     },
+     "rasters": {
+      "assetsRemaining": 1024,
+      "maxAssetPayloadBytes": 10485760,
+      "payloadBytesRemaining": 268435456
+     }
+    }
+   },
+   "capacityAtEnd": {
+    "format": "breditor/relay-room-storage-capacity",
+    "formatVersion": 1,
+    "log": {
+     "active": {
+      "framedBytesRemaining": 266996569,
+      "recordsRemaining": 0
+     },
+     "maxRecordPayloadBytes": 20971520,
+     "nextSequence": "258049",
+     "retained": {
+      "framedBytesRemaining": 266996569,
+      "recordsRemaining": 0
+     },
+     "rotation": {
+      "canRotate": false,
+      "continuationFilesRemaining": 0,
+      "stagingAvailable": true,
+      "unpublishedStages": 0
+     },
+     "terminalDigest": [
+      138,
+      117,
+      253,
+      97,
+      29,
+      17,
+      215,
+      65,
+      152,
+      40,
+      206,
+      123,
+      131,
+      151,
+      35,
+      195,
+      13,
+      201,
+      220,
+      52,
+      160,
+      159,
+      147,
+      212,
+      126,
+      88,
+      41,
+      67,
+      197,
+      118,
+      36,
+      5
+     ]
+    },
+    "rasters": {
+     "assetsRemaining": 1024,
+     "maxAssetPayloadBytes": 10485760,
+     "payloadBytesRemaining": 268435456
+    }
+   },
+   "peakResidentSetBytes": 21118976,
+   "peakResidentSetNote": "Whole process (fill, refusals and reopen); the reopen alone is not separated in this run."
+  },
+  "repeatedReopens": {
+   "records": 258049,
+   "fixtureBuildMs": 2794981.016,
+   "fixtureCut": {
+    "catchupSha256": "b667992692d9d29c7cf2d748f204cab3e29d89d4bd0c26e9b4bc83c908472489",
+    "document": "4fe5927682dcf9a305ef133e0f40b6d30c5865a20bc1b4b819ed0131ce4b7efd",
+    "nextSequence": "258049",
+    "terminalDigest": [
+     103,
+     173,
+     226,
+     173,
+     231,
+     145,
+     157,
+     73,
+     124,
+     90,
+     93,
+     195,
+     158,
+     196,
+     237,
+     46,
+     210,
+     119,
+     122,
+     33,
+     230,
+     110,
+     57,
+     126,
+     28,
+     15,
+     12,
+     118,
+     177,
+     92,
+     146,
+     49
+    ]
+   },
+   "reopenMs": [
+    1055.647,
+    1060.31,
+    1395.045
+   ],
+   "phases": [
+    {
+     "events": {
+      "grant": {
+       "count": 258048,
+       "meanUs": 0.2,
+       "totalMs": 43.17
+      }
+     },
+     "inventoryAndFinishMs": 5.666,
+     "logOpenMs": 37.887,
+     "readAndDecodeMs": 1253.972,
+     "seedMs": 3.805,
+     "slowestEventMs": 3.303
+    },
+    {
+     "events": {
+      "grant": {
+       "count": 258048,
+       "meanUs": 0.2,
+       "totalMs": 40.123
+      }
+     },
+     "inventoryAndFinishMs": 10.142,
+     "logOpenMs": 159.484,
+     "readAndDecodeMs": 1316.78,
+     "seedMs": 3.227,
+     "slowestEventMs": 3.09
+    },
+    {
+     "events": {
+      "grant": {
+       "count": 258048,
+       "meanUs": 0.2,
+       "totalMs": 48.998
+      }
+     },
+     "inventoryAndFinishMs": 81.219,
+     "logOpenMs": 37.649,
+     "readAndDecodeMs": 832.561,
+     "seedMs": 2.215,
+     "slowestEventMs": 12.183
+    }
+   ],
+   "peakResidentSetBytes": {
+    "B2": 14647296,
+    "B3": 15040512
+   },
+   "peakResidentSetNote": "B2 and B3 processes only copy the fixture, reopen it and replay it again, so their peak RSS bounds the reopen. B1's process also built the room (peak RSS 15679488 bytes).",
+   "everyReopenMatchedLiveRoom": true
+  }
+ },
+ "findings": [
+  "The cold reopen of the full 258,049-record segment fell from 294.1 s (2026-12-23, before PR #867 and the 2026-12-24 replay changes) to 1.90 s in the identical workload, and to 1.06, 1.06 and 1.40 s in three reopens of one 258,049-record role-change room. Every reopen matched the live room exactly.",
+  "That is about 4-7 microseconds per record, consistent with the linear role-change scaling in the 2026-12-24 restart-scaling record (0.27 s at 80,000 records). The phased replay shows record reading and decoding (0.83-1.32 s) dominates; the 258,048 role-change replays take 40-49 ms in total and opening the log 38-159 ms.",
+  "Peak RSS was 21.1 MB for the whole full-workload process and 14.6-15.0 MB for the reopen-only processes.",
+  "The bound and refusal are unchanged: the room reported and reached 258,049 records and refused the next role change and group admission with physical rotation generation or capacity, appending nothing.",
+  "On this loaded host the fill took 59.9 min (29.0 min on 2026-12-23) and group admission p95 was 31.9 ms at record 53 and 90.4 ms at record 199,999 (15.8 and 15.3 ms on 2026-12-23); these fsync-bound figures reflect host load, not a regression claim, and were not the subject of this re-measurement.",
+  "Rooms with long writer-group histories still reopen super-linearly (accepted by owner decision 2026-12-24); this re-measurement covers a segment of mostly role changes, like the 2026-12-23 run."
+ ],
+ "retainedLogs": {
+  "note": "Raw stdout of each run, kept outside the repository; SHA-256 of each file.",
+  "A.log": "5fa0e03f1b62a1fcb1b254c1e4da3100c89860328c3fc88489d72f1b48179965",
+  "B1.log": "a940d83d0cc45ea20bba2ae7fe793edeb6ba3cea155ff9dd46164e928fafa2d3",
+  "B2.log": "70e441eef8525de604408f415df7a082daa3375ae9e8d73c9fc552073250d940",
+  "B3.log": "c1705c8b505ad17f5b74de713392f77ac5276c04559e667dd1011c3ee6ce19a3"
+ }
+}

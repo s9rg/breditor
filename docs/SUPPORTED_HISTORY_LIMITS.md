@@ -160,7 +160,14 @@ limit, so the hard bound is never part of normal operation.
   900 original-transport groups. Writer-group replay still grows faster than
   linearly, because each group re-validates the whole document and each
   receipt hashes the author's whole history. The 294 s figure above predates
-  both changes and was not re-measured at the full segment.
+  both changes.
+- [`2026-12-24-native-relay-full-segment-cold-reopen.json`](archive/qualification/2026-12-24-native-relay-full-segment-cold-reopen.json):
+  the full segment re-measured after both changes. The identical retained-log
+  workload again reached and refused at 258,049 records and reopened exactly
+  in 1.90 s instead of 294 s. Three cold reopens of one 258,049-record
+  role-change room took 1.06, 1.06 and 1.40 s, each matching the live room,
+  with a peak RSS of about 15 MB. The host was shared and heavily loaded, so
+  the fill itself took 59.9 min.
   Owner decision 2026-12-24: writer receipts keep the current V1/V2 lineage
   digests for V1; no chained prefix-digest transport version. Cold restart of
   rooms with very long writer-group histories stays super-linear and is

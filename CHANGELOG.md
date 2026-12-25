@@ -201,6 +201,15 @@ readiness audit, while the strict `--require-pre-rc` check still guards the tag
 
 ### Other changes
 
+- **Cold reopen of a full relay segment re-measured after the replay
+  changes.** A relay room at its 258,049-record retained bound now reopens
+  in seconds. Before PR #867 and the 2026-12-24 replay changes it took 294 s.
+  The same opt-in retained-log workload again reached the bound and was
+  refused there, and the room reopened exactly in 1.90 s. Three cold reopens
+  of one 258,049-record role-change room took 1.06, 1.06 and 1.40 s, with a
+  peak RSS of about 15 MB. The host was shared and heavily loaded (load
+  averages 52.9 to 210). No code, limit or format changed. See
+  [2026-12-24-native-relay-full-segment-cold-reopen.json](docs/archive/qualification/2026-12-24-native-relay-full-segment-cold-reopen.json).
 - **Native Safari qualification can run automated through safaridriver.**
   `scripts/qualify-native-safari-webdriver.mjs` drives the existing
   native-safari clipboard and two-tab autosave fixtures in installed Safari
