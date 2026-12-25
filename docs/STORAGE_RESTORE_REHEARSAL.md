@@ -224,7 +224,83 @@ on the S3-compatible bucket. `BREDITOR_REHEARSAL_BACKUP_DIR` still holds
 each run's backup-time manifest and the per-run
 `BREDITOR_REHEARSAL_BACKUP_TARGET` directory the commands receive; keep it off
 the rooms filesystem. Name the filesystem and the object store in
-`BREDITOR_REHEARSAL_TARGET_LABEL`. This run has not happened yet.
+`BREDITOR_REHEARSAL_TARGET_LABEL`.
+
+### Docker stand-in for the V1 target (owner decision 2026-12-24)
+
+The owner accepted a Docker stand-in as that target, recorded as a container
+stand-in. [`scripts/remote-rehearsal-docker/run.mjs`](../scripts/remote-rehearsal-docker/run.mjs)
+builds it and runs this driver against it, all from one commit:
+
+```sh
+node scripts/remote-rehearsal-docker/run.mjs --commit <SHA> \
+  --out docs/archive/qualification/<date>-docker-standin-remote-storage-restore-rehearsal.json
+```
+
+It needs Docker Desktop with x86-64 emulation (Rosetta on Apple Silicon),
+Node.js 22 and git on the host, and the commit in the local repository. It
+writes the driver's record and, next to it, `<record>.environment.json`.
+
+- **Build.** The relay and the native client are built for
+  `x86_64-unknown-linux-gnu` from the commit's shallow checkout. The build runs
+  in an amd64 official `rust:1.98.0-slim-bookworm` container. The build tree
+  lives in a Docker volume and is deleted after the build.
+  `--build-lock DIR` takes a lock directory around the build.
+- **Host.** A `--platform linux/amd64` `debian:bookworm-slim` container
+  boots systemd as PID 1 (privileged, as in the
+  [deployment dry run](PRIVATE_RELAY_DEPLOYMENT.md)).
+  - `provision-host.sh` installs systemd, procps, ca-certificates, openssl,
+    git, awscli and libstdc++6 from the Debian archive, and copies Node.js from
+    the official `node:22-bookworm-slim` image.
+  - The runner commits that container as a local image instead of running
+    `docker build`, so no BuildKit cache is left behind.
+  - `setup-target.sh` installs the relay and the configuration as the unit's
+    header describes. It installs `breditor-relay.service` from the commit with
+    only the documented address change, and starts it with `systemctl`.
+  - The relay runs the reference command: TLS from a private CA made for the
+    run, `--public`, JWT identity from a local JWKS file and decode isolation.
+    The four principals hold six-hour ES256 tokens.
+- **Rooms.** `/var/lib/breditor` is a named Docker volume. On Docker Desktop
+  that is ext4 on the VM's disk. The environment record keeps `df -T`,
+  `stat -f` and the mount line. The backup directory (manifests and the
+  per-run spool) is a second volume on the same disk.
+- **Backups.** A MinIO container (`minio/minio`, the owner-approved
+  exception, pinned by digest) is the S3-compatible store.
+  - `backup-to-s3.sh` streams a tar archive of the fenced rooms directory
+    (numeric owners and modes) to `s3://breditor-rooms-backup/<run>/rooms.tar`
+    with the AWS CLI. It then reads the object back and checks its size and
+    SHA-256.
+  - `restore-from-s3.sh` downloads the object, refuses it unless the size and
+    SHA-256 match the backup, and extracts it into the empty rooms directory.
+  - The driver still requires the restored tree to match the backup-time
+    inventory before the relay starts.
+- **Driver.** The commit's own `storage-restore-rehearsal.mjs --remote` runs
+  inside the host as root. Stop and start use `systemctl`.
+- **Labels and cleanup.** Every container, volume and network is named
+  `breditor-rehearsal-<run>-*` and labelled `breditor-rehearsal=1`. All of
+  them, and the committed host image, are removed at the end (`--keep` and
+  `--keep-host-image` retain them). The runner never prunes. The pinned base
+  images stay for the next run: `debian`, `rust` and `node` for linux/amd64,
+  and `minio/minio`.
+
+**What it does not show.**
+- A real VM's kernel. The kernel is Docker Desktop's arm64 LinuxKit kernel, and
+  the x86-64 binaries run under Rosetta.
+- Local SSD. The rooms volume is a file-backed virtual disk.
+- A remote object store. MinIO runs on the same Docker VM.
+- An unprivileged host. The systemd host is privileged, so Docker's own
+  seccomp profile and capability drop do not apply (the unit's sandbox does).
+
+**Never let a privileged systemd container run `systemd-binfmt`.** In a
+privileged container `/proc/sys/fs/binfmt_misc` is the Docker VM's own table.
+At boot `systemd-binfmt.service` flushes it, which removes Docker Desktop's
+Rosetta and QEMU handlers for every container. After that, any new x86-64
+process fails with `exec format error` until Docker Desktop restarts. Both
+systemd fixtures mask the service. The runner also checks that a fresh amd64
+container still runs, before the run and after the host boots.
+
+The Docker stand-in run has not happened yet. The first pre-freeze attempt, on
+2026-12-24, hit the `systemd-binfmt` problem above during the relay build.
 
 ### Prerequisites
 

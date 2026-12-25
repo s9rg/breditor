@@ -35,3 +35,7 @@ configuration. The only test change to them is a `tls` line giving Caddy the run
 Limits of a container: the systemd host runs --privileged (Docker's seccomp profile and
 capability drop do not apply inside it; the unit's own sandboxing does), on Docker Desktop's
 LinuxKit kernel, and on the Docker host's architecture. It is not the owner's Linux x64 VM.
+
+The systemd host masks systemd-binfmt.service: inside a privileged container it would flush the
+Docker VM's binfmt_misc handlers at boot (Docker Desktop's Rosetta and QEMU), breaking every later
+foreign-architecture exec in every container until Docker Desktop restarts.
