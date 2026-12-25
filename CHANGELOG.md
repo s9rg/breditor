@@ -8,6 +8,28 @@ its durable formats and Wasm transport.
 
 ### Added
 
+- **Docker stand-in for the V1 storage restore rehearsal target.** Owner
+  decision 2026-12-24: a Docker stand-in counts as the target.
+  `node scripts/remote-rehearsal-docker/run.mjs --commit SHA --out RECORD.json`
+  runs the whole rehearsal from one command:
+  - builds the relay for x86_64-unknown-linux-gnu from SHA in an amd64 `rust`
+    container;
+  - boots the reference systemd unit as PID 1 in a linux/amd64 Debian
+    container (Rosetta on Apple Silicon), with the rooms directory on an ext4
+    volume;
+  - runs `storage-restore-rehearsal.mjs --remote` with backup and restore
+    hooks that send a tar archive to MinIO through the AWS CLI and check its
+    SHA-256 before the restore.
+
+  Every Docker resource it creates is labelled `breditor-rehearsal=1` and
+  removed afterwards. The run itself has not happened yet. See
+  docs/STORAGE_RESTORE_REHEARSAL.md.
+
+  Also fixed: in a privileged container, `systemd-binfmt.service` flushes the
+  Docker VM's binfmt_misc handlers at boot, which removes Rosetta and QEMU for
+  every container. `experiments/relay/deploy/test/systemd.Dockerfile` and the
+  new stand-in host now mask it.
+
 - **Opt-in Prometheus metrics for the relay.** `serve` and `serve-documents`
   take `--metrics-listen ADDRESS` to serve `GET /metrics` in the Prometheus
   text exposition format 0.0.4 on a separate listener. It is off by default;
