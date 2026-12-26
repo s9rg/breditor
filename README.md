@@ -111,11 +111,16 @@ for restoration requirements and current UI limits.
 ```sh
 npm ci
 export WASM_BINDGEN_BIN=/absolute/path/to/wasm-bindgen
-npm run demo
+npm run demo            # the showcase (examples/showcase)
+npm run demo:reference  # the React reference demo described above
 ```
 
-`npm run demo` builds the workspace first, then starts Vite for the React
-example. The Wasm build requires the `wasm32-unknown-unknown` Rust target and a
+`npm run demo` builds the SDK and starts the showcase page in
+[`examples/showcase`](examples/showcase/README.md): the public
+`@breditor/editor` API with a one-row toolbar, selection bubble, slash and
+mention menus, image upload and a light/dark theme. `npm run demo:reference`
+builds the whole workspace first, then starts Vite for the React reference
+example described above. The Wasm build requires the `wasm32-unknown-unknown` Rust target and a
 matching `wasm-bindgen` CLI. `npm run test:demo` runs the end-to-end Chromium,
 Firefox, and WebKit demo gate for formatting, undo/redo, autosave reload,
 accessibility, the narrow responsive layout, declarative shortcuts, and safe

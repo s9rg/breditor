@@ -78,10 +78,11 @@ From the repository root:
 ```sh
 npm ci
 export WASM_BINDGEN_BIN=/absolute/path/to/wasm-bindgen
-npm run demo
+npm run demo:reference
 ```
 
-The top-level command builds every package before Vite starts. For focused
+`npm run demo:reference` builds every package before Vite starts. (`npm run
+demo` opens the newer showcase page in `examples/showcase` instead.) For focused
 development after a successful workspace build, use:
 
 ```sh

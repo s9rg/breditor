@@ -70,13 +70,17 @@ function readCheckpoint(): string | null {
 function forgetCheckpoint(): void {
   try { localStorage.removeItem(checkpointKey); } catch { /* Nothing stored. */ }
 }
+/** The document as last saved: selection-only changes are saved quietly, without the "Saved" pill. */
+let savedDocument: string | null = null;
 function saveNow(): void {
   saveTimer = undefined;
   const editor = showcase?.editor;
   if (!editor) return;
   try {
+    const document = editor.view().documentJson;
     localStorage.setItem(checkpointKey, editor.checkpointJson());
-    showSaved("Saved");
+    if (savedDocument !== null && document !== savedDocument) showSaved("Saved");
+    savedDocument = document;
   } catch {
     showSaved("Not saved: browser storage is full or blocked", "warn");
   }
@@ -100,6 +104,7 @@ async function open(initial: LocalInitial): Promise<void> {
     onNotice: message => showSaved(message, "warn"),
     onError: report,
   });
+  savedDocument = showcase.editor.view().documentJson;
   host.removeAttribute("aria-busy");
   host.classList.add("is-ready");
   resetButton.disabled = false;
@@ -157,7 +162,7 @@ async function restore(): Promise<void> {
   try {
     await open(await sampleInitial());
     showSaved("Sample restored");
-    showcase?.editor.focus();
+    (showcase as Showcase | null)?.editor.focus();
   } catch (error) {
     fail(error);
   }

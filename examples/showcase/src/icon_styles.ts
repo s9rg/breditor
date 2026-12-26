@@ -21,12 +21,13 @@ const css = (value: string): string => value.replace(/["\\]/g, "\\$&");
 function controlRules(id: string, icon: IconName): string {
   const key = css(id);
   const targets = `:is(span[data-rich-control="${key}"]>button[data-rich-action="${key}"],details[data-rich-control="${key}"]>summary)`;
-  const iconOnly = compact.map(context => `${scope} ${context}>[data-rich-control="${key}"]>:is(button[data-rich-action],summary)`).join(",");
+  // Only the control's own button or summary: a form's Apply button is also a `button[data-rich-action]` child.
+  const iconOnly = compact
+    .flatMap(context => [`${scope} ${context}>span[data-rich-control="${key}"]>button[data-rich-action]`, `${scope} ${context}>details[data-rich-control="${key}"]>summary`])
+    .join(",");
   return [
     `${scope} ${targets}{--sc-icon:${iconUrl(icon)}}`,
     `${scope} ${targets}::before{content:""}`,
-    // Icon controls are exempt from the "unlisted controls overflow" rule in styles.css (same specificity plus one).
-    `${scope} .breditor-toolbar-row>.breditor-inline-control[data-rich-control="${key}"]{min-inline-size:0}`,
     `${iconOnly}{font-size:0;letter-spacing:0}`,
   ].join("\n");
 }

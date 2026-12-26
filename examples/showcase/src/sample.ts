@@ -42,11 +42,15 @@ const t = (text: string, ...formats: Format[]): Text => ({
 });
 const runs = (content: readonly Inline[]): Text[] => content.map(part => (typeof part === "string" ? t(part) : part));
 
+const sortedKeys = (map: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(map).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+
 const element = (type: string, block: string, children: readonly (Element | Text)[] = [], properties: Record<string, unknown> = {}): Element => ({
   kind: "element",
   type: `breditor/${type}`,
   entityId: null,
-  properties: { "breditor/block-id": block, ...properties },
+  // The document format is canonical JSON: Rust rejects property maps whose keys are not in sorted order.
+  properties: sortedKeys({ "breditor/block-id": block, ...properties }),
   children,
 });
 const p = (block: string, ...content: Inline[]): Element => element("paragraph", block, runs(content));
@@ -161,13 +165,13 @@ function sampleRoot(): Element {
       ["⌘B or Ctrl+B", "Bold"],
       ["⌘K or Ctrl+K", "Add or edit a link"],
       ["⌘Z or Ctrl+Z", "Undo, one step at a time"],
-      ["Alt+F10", "Move focus to the formatting bubble"],
+      ["Alt+F10", "Focus the formatting bubble or block menu"],
       ["Alt+0", "List every keyboard shortcut"],
     ]),
 
     h("images", 2, "Images"),
     element("image", "illustration", [
-      p("illustration-caption", "Drawn for this page. Select the image to edit its caption or alternative text."),
+      p("illustration-caption", "Drawn for this page. Click this caption to edit it."),
     ], {
       "breditor/image-id": "illustration-image",
       "breditor/asset-id": sampleImageAsset,

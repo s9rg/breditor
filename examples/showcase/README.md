@@ -9,8 +9,9 @@ npm run demo            # builds the SDK (incl. Wasm), then starts this page in 
 npm run demo:reference  # the older React example page
 ```
 
-Status: this page was written while the disk was too full to install or build.
-It has not been type-checked, built, or opened in a browser yet.
+`npm run build:showcase` type-checks and builds it. The smoke test lives in
+`tests/framework-examples` (`npm run test:examples:frameworks`, tag
+`@showcase`) and runs in Chromium, Firefox and WebKit.
 
 ## What it shows
 
@@ -67,9 +68,26 @@ SDK option or default after rc.1:
 5. **Popover forms.** Field forms such as Link are inline `<details>` panels.
    They open as popovers here through `::details-content` styling. Browsers
    without it show them inline.
-6. **Overflow of unlisted controls.** Admitted controls that the layout does
-   not list are appended to the row. CSS forces them into "Show more items".
+6. **Hiding admitted controls.** An admitted control that the layout does not
+   list is appended to the row, and so lands in "Show more items" with its raw
+   inline form. This page therefore admits only the controls it lays out (the
+   slash menu keeps the full list). A layout option to keep a control out of
+   the toolbar while the bubble, block and context menus still use it would
+   remove the workaround. For the same reason the context menu here has no
+   "Delete selected node".
 7. **Heading levels.** The only stock heading control sets H2. H1 and H3 are
    custom controls here.
 8. **Comments, suggestions and presence** exist only in shared sessions, so
    this local page leaves them out and says so in the sample document.
+9. **Styling traps found while building this page.**
+   - The document JSON is canonical: property maps must list their keys in
+     sorted order, or Rust rejects the whole document with a bare
+     `breditor_rich.document_rejected`. A hint in the error (or in
+     docs/RICH_LANGUAGE_V4.md) would have saved a long bisect.
+   - The SDK styles an open `details.breditor-inline-control` with
+     `flex: 1 1 100%` and popup buttons with `flex: 1`, so a host that restyles
+     forms as popovers must reset both.
+   - In Chromium a `backdrop-filter` on the toolbar paints an overflowing
+     `::details-content` popover see-through, so the toolbar here is opaque.
+   - The shortcut help dialog sits inside the editor root, so the base `th`
+     table styles leak into it.

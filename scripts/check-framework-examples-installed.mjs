@@ -1,5 +1,5 @@
 /**
- * Build, type-check and smoke-test the vanilla, Custom Element, Vue and React SDK examples against
+ * Build, type-check and smoke-test the vanilla, Custom Element, Vue, React SDK and showcase examples against
  * INSTALLED candidate archives instead of workspace links.
  *
  * The SDK packages are packed with `npm pack`, each example is copied to a temporary
@@ -27,7 +27,7 @@ import {installedConsumerLock,verifySearchConsumerRegistry as verifyInstalledCon
 export const repository=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 /** Packages the local examples need, in dependency order. Collaboration and React are optional peers. */
 export const packedPackages=Object.freeze(["@breditor/browser","@breditor/experimental-rich-content","@breditor/editor"]);
-export const frameworkExamples=Object.freeze(["vanilla","web-component","vue","react-sdk"]);
+export const frameworkExamples=Object.freeze(["vanilla","web-component","vue","react-sdk","showcase"]);
 const browserProjects=Object.freeze(["chromium","firefox","webkit"]);
 /** Files of an example that make up the consumer; jsdom tests import repository sources and stay in the workspace. */
 const exampleFiles=Object.freeze(["index.html","src","tsconfig.json","vite.config.ts","package.json","README.md"]);

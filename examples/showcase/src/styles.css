@@ -223,7 +223,15 @@ body {
   -webkit-mask: var(--sc-icon) center / 20px 20px no-repeat;
   mask: var(--sc-icon) center / 20px 20px no-repeat;
 }
-.sc-icon-button[data-armed] { background: color-mix(in srgb, var(--sc-danger) 12%, transparent); color: var(--sc-danger); }
+/* Restore asks for a second click: the armed button grows a visible prompt (its aria-label says the same). */
+.sc-icon-button[data-armed],
+.sc-icon-button[data-armed]:hover:not(:disabled) {
+  padding-inline-end: var(--sc-space-4);
+  background: color-mix(in srgb, var(--sc-danger) 12%, transparent);
+  color: var(--sc-danger);
+}
+.sc-icon-button[data-armed]::after { content: "Click again to restore"; font-size: var(--sc-text-sm); white-space: nowrap; }
+@media (max-width: 520px) { .sc-icon-button[data-armed]::after { content: "Again?"; } }
 .sc-docs { margin-inline-start: var(--sc-space-2); padding: 0 var(--sc-space-4) 0 var(--sc-space-3); border: 1px solid var(--sc-border); color: var(--sc-text); }
 
 .sc-saved {
@@ -333,7 +341,6 @@ html [data-breditor-mention][hidden] { display: none !important; }
   color: var(--sc-text);
   font: var(--sc-weight-regular) var(--sc-text-ui) / 1.4 var(--sc-font);
 }
-#editor.is-ready .breditor-rich-surface { animation: sc-fade-in 180ms var(--sc-ease); }
 
 /* Fixed toolbar: one sticky, borderless row under the header. */
 #editor .breditor-rich-toolbar {
@@ -345,19 +352,14 @@ html [data-breditor-mention][hidden] { display: none !important; }
   border: 0;
   border-bottom: 1px solid var(--sc-border);
   border-radius: 0;
-  background: color-mix(in srgb, var(--sc-bg) 90%, transparent);
-  -webkit-backdrop-filter: saturate(1.6) blur(14px);
-  backdrop-filter: saturate(1.6) blur(14px);
+  /* Opaque on purpose: a backdrop-filter here makes Chromium paint the overflowing form popovers see-through. */
+  background: var(--sc-bg);
 }
 #editor .breditor-toolbar-row {
   align-items: center;
   justify-content: center;
   gap: var(--sc-space-1);
 }
-/* Admitted controls the layout does not list follow it in the row; this makes them never "fit", so the SDK's
- * group-when-full arrangement moves them straight into "Show more items". Icon controls are exempted by the
- * generated rules in icon_styles.ts. (Post-rc.1 follow-up: an SDK option for this.) */
-#editor .breditor-toolbar-row > .breditor-inline-control { min-inline-size: 100vw; }
 
 #editor .breditor-toolbar-separator {
   align-self: center;
@@ -399,12 +401,12 @@ html [data-breditor-mention][hidden] { display: none !important; }
   background: var(--sc-bg-hover);
   color: var(--sc-text);
 }
-#editor :is(.breditor-rich-toolbar, [data-breditor-context-ui]) [aria-pressed="true"],
-#editor [data-breditor-group-state="active"] {
+#editor :is(.breditor-rich-toolbar, [data-breditor-context-ui]) :is(button, summary)[aria-pressed="true"]:not(.sc-swatch, .sc-upload),
+#editor :is(.breditor-rich-toolbar, [data-breditor-context-ui]) button[data-breditor-group-state="active"]:not(.sc-swatch, .sc-upload, [data-breditor-toolbar-group-button="sc-blocks"]) {
   background: var(--sc-accent-bg);
   color: var(--sc-accent-ink);
 }
-#editor :is(.breditor-rich-toolbar, [data-breditor-context-ui]) [aria-pressed="mixed"] {
+#editor :is(.breditor-rich-toolbar, [data-breditor-context-ui]) :is(button, summary)[aria-pressed="mixed"]:not(.sc-swatch, .sc-upload) {
   background: linear-gradient(135deg, var(--sc-accent-bg) 50%, transparent 50%);
   color: var(--sc-accent-ink);
 }
@@ -417,7 +419,7 @@ html [data-breditor-mention][hidden] { display: none !important; }
 
 /* Icons: drawn by ::before wherever icon_styles.ts set --sc-icon (and `content`). */
 #editor :is(button, summary)::before,
-html [data-breditor-shortcut-help] [data-close]::before {
+#editor [data-breditor-shortcut-help] [data-close]::before {
   display: block;
   width: 20px;
   height: 20px;
@@ -428,8 +430,8 @@ html [data-breditor-shortcut-help] [data-close]::before {
 }
 
 /* Dropdown groups and overflow. */
-#editor [data-breditor-toolbar-group-button],
-#editor [data-breditor-toolbar-more] { font-size: 0; gap: 0; }
+#editor .breditor-toolbar-row > .breditor-toolbar-group > button[data-breditor-toolbar-group-button],
+#editor .breditor-toolbar-row > .breditor-toolbar-overflow > button[data-breditor-toolbar-more] { font-size: 0; gap: 0; }
 #editor .breditor-toolbar-row > .breditor-toolbar-group > [data-breditor-toolbar-group-button] { padding-inline-end: 2px; }
 #editor [data-breditor-toolbar-group-button]::after {
   content: "";
@@ -472,6 +474,7 @@ html [data-breditor-shortcut-help] [data-close]::before {
 }
 #editor :is(.breditor-toolbar-popup, [data-breditor-context-ui="menu"]) .breditor-inline-control { display: flex; flex-direction: column; align-items: stretch; }
 #editor :is(.breditor-toolbar-popup, [data-breditor-context-ui="menu"]) :is(.breditor-inline-control > button, .breditor-inline-control > summary, .breditor-toolbar-group > button) {
+  flex: none;
   justify-content: flex-start;
   width: 100%;
   height: 34px;
@@ -494,6 +497,10 @@ html [data-breditor-shortcut-help] [data-close]::before {
   border-radius: 0;
   background: none;
 }
+/* The SDK lets an open form grow to the full row (flex: 1 1 100%); as a popover it keeps its button's size. */
+#editor .breditor-toolbar-row > details.breditor-inline-control[open],
+#editor [data-breditor-context-ui] > details.breditor-inline-control[open] { flex: none; }
+#editor details.breditor-inline-control[open] > :not(summary) { margin-top: 0; }
 #editor details.breditor-inline-control[open]::details-content {
   position: absolute;
   top: calc(100% + var(--sc-space-3));
@@ -507,6 +514,7 @@ html [data-breditor-shortcut-help] [data-close]::before {
   box-shadow: var(--sc-shadow-pop);
   animation: sc-pop var(--sc-pop) var(--sc-ease);
 }
+#editor :is(details[data-rich-control="sc-highlight"], details[data-rich-control="sc-color"])[open]::details-content { min-width: 0; padding: var(--sc-space-4); }
 /* Inside a popup or menu, a form simply expands in place. */
 #editor :is(.breditor-toolbar-popup, [data-breditor-context-ui="menu"]) details.breditor-inline-control[open]::details-content {
   position: static;
@@ -541,6 +549,7 @@ html [data-breditor-shortcut-help] [data-close]::before {
   font: var(--sc-text-ui) / 1.2 var(--sc-font);
   transition: border-color var(--sc-fast) var(--sc-ease), box-shadow var(--sc-fast) var(--sc-ease);
 }
+#editor details.breditor-inline-control select { max-width: none; padding-inline-end: var(--sc-space-6); }
 #editor details.breditor-inline-control textarea { height: auto; padding: var(--sc-space-3) var(--sc-space-4); }
 #editor details.breditor-inline-control :is(input, select, textarea):focus-visible {
   border-color: var(--sc-accent);
@@ -685,8 +694,19 @@ html :is([data-slash-item], [data-mention-item])::after {
   -webkit-mask: var(--sc-icon, var(--sc-at)) center / 20px 20px no-repeat;
   mask: var(--sc-icon, var(--sc-at)) center / 20px 20px no-repeat;
 }
-html [data-mention-item]::before { border-radius: 50%; background: var(--sc-accent-bg); border-color: transparent; }
-html [data-mention-item]::after { background: var(--sc-accent-ink); }
+/* Mention rows show an initials avatar (set per person by the page as --sc-avatar / --sc-avatar-hue). */
+html [data-mention-item]::before {
+  content: var(--sc-avatar, "");
+  display: grid;
+  place-content: center;
+  border-radius: 50%;
+  border-color: transparent;
+  background: light-dark(hsl(var(--sc-avatar-hue, 150) 60% 90%), hsl(var(--sc-avatar-hue, 150) 35% 24%));
+  color: light-dark(hsl(var(--sc-avatar-hue, 150) 55% 28%), hsl(var(--sc-avatar-hue, 150) 70% 82%));
+  font-size: var(--sc-text-sm);
+  font-weight: var(--sc-weight-bold);
+}
+html [data-mention-item]::after { content: none; }
 html :is([data-slash-item], [data-mention-item]) > span {
   color: var(--sc-text-muted) !important;
   font-size: var(--sc-text-sm) !important;
@@ -715,8 +735,8 @@ html [role="listbox"]:not(:empty) + :is([data-slash-status], [data-mention-statu
 }
 
 /* Keyboard shortcut help (a native modal dialog). */
-html [data-breditor-shortcut-help] > dialog::backdrop { background: light-dark(rgb(15 15 20 / 0.28), rgb(0 0 0 / 0.6)); }
-html [data-breditor-shortcut-help] .breditor-shortcut-help-panel {
+#editor [data-breditor-shortcut-help] > dialog::backdrop { background: light-dark(rgb(15 15 20 / 0.28), rgb(0 0 0 / 0.6)); }
+#editor [data-breditor-shortcut-help] .breditor-shortcut-help-panel {
   gap: var(--sc-space-4);
   width: min(560px, calc(100vw - 32px));
   max-height: min(680px, calc(100vh - 48px));
@@ -729,9 +749,9 @@ html [data-breditor-shortcut-help] .breditor-shortcut-help-panel {
   font: var(--sc-text-ui) / 1.45 var(--sc-font);
   animation: sc-pop 180ms var(--sc-ease);
 }
-html [data-breditor-shortcut-help] h2 { font-size: var(--sc-text-h3); font-weight: var(--sc-weight-bold); letter-spacing: -0.01em; }
-html [data-breditor-shortcut-help] p { color: var(--sc-text-muted); }
-html [data-breditor-shortcut-help] h3 {
+#editor [data-breditor-shortcut-help] h2 { font-size: var(--sc-text-h3); font-weight: var(--sc-weight-bold); letter-spacing: -0.01em; }
+#editor [data-breditor-shortcut-help] p { color: var(--sc-text-muted); }
+#editor [data-breditor-shortcut-help] h3 {
   margin: var(--sc-space-6) 0 var(--sc-space-2);
   color: var(--sc-text-faint);
   font-size: var(--sc-text-xs);
@@ -739,9 +759,10 @@ html [data-breditor-shortcut-help] h3 {
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-html [data-breditor-shortcut-help] tr + tr :is(th, td) { border-top: 1px solid var(--sc-border); }
-html [data-breditor-shortcut-help] :is(th, td) { padding: 7px 0; }
-html [data-breditor-shortcut-help] kbd {
+#editor [data-breditor-shortcut-help] :is(th, td) { padding: 7px 0; border: 0; background: none; color: inherit; font-weight: var(--sc-weight-regular); }
+#editor [data-breditor-shortcut-help] tr + tr > :is(th, td) { border-top: 1px solid var(--sc-border); }
+#editor [data-breditor-shortcut-help] table { border: 0; }
+#editor [data-breditor-shortcut-help] kbd {
   display: inline-block;
   min-width: 22px;
   padding: 2px 6px;
@@ -753,7 +774,8 @@ html [data-breditor-shortcut-help] kbd {
   font: var(--sc-weight-medium) var(--sc-text-xs) / 1.4 var(--sc-font);
   text-align: center;
 }
-html [data-breditor-shortcut-help] [data-close] {
+#editor [data-breditor-shortcut-help] [data-close] {
+  flex: none;
   height: 34px;
   padding: 0 var(--sc-space-6);
   border: 1px solid var(--sc-border-strong);
@@ -763,7 +785,7 @@ html [data-breditor-shortcut-help] [data-close] {
   font: var(--sc-weight-medium) var(--sc-text-ui) / 1 var(--sc-font);
   cursor: pointer;
 }
-html [data-breditor-shortcut-help] [data-close]:hover { background: var(--sc-bg-hover); }
+#editor [data-breditor-shortcut-help] [data-close]:hover { background: var(--sc-bg-hover); }
 
 /* 4. Document typography ------------------------------------------------------------------------------------ */
 
@@ -860,7 +882,7 @@ html [data-breditor-shortcut-help] [data-close]:hover { background: var(--sc-bg-
 #editor .breditor-rich-surface pre code { font: inherit; }
 #editor .breditor-rich-surface :not(pre) > code,
 #editor .breditor-rich-surface .breditor-inline-code {
-  padding: 0.12em 0.38em;
+  padding: 0.1em 0.3em;
   border: 1px solid var(--sc-border);
   border-radius: var(--sc-radius-sm);
   background: var(--sc-bg-subtle);
@@ -916,22 +938,27 @@ html [data-breditor-shortcut-help] [data-close]:hover { background: var(--sc-bg-
 #editor .breditor-rich-surface th { background: var(--sc-bg-subtle); font-weight: var(--sc-weight-bold); }
 #editor .breditor-rich-surface :is(td, th) p { margin: 0; }
 #editor .breditor-rich-surface caption[data-rich-table-caption] { padding-top: var(--sc-space-4); color: var(--sc-text-muted); font-size: var(--sc-text-sm); }
-/* The SDK's per-cell selection button: quiet until the cell is hovered or the button is focused. */
+/* The SDK's per-cell selection button: an overlay in the cell corner, shown on hover or keyboard focus so it never
+ * squeezes the cell text. Touch screens skip it (cell text stays editable; selection still works from the keyboard). */
+#editor .breditor-rich-surface :is(td, th) { position: relative; }
 #editor .breditor-rich-surface button[data-select-cell] {
-  float: inline-end;
+  position: absolute;
+  top: 6px;
+  inset-inline-end: 6px;
   min-width: 0;
   padding: 1px 6px;
   border: 0;
   border-radius: var(--sc-radius-sm);
-  background: var(--sc-bg-hover);
+  background: var(--sc-bg-active);
   color: var(--sc-text-muted);
   font: var(--sc-weight-medium) 11px / 1.4 var(--sc-font);
   opacity: 0;
+  pointer-events: none;
   transition: opacity var(--sc-fast) var(--sc-ease);
 }
-#editor .breditor-rich-surface :is(td, th):hover button[data-select-cell],
-#editor .breditor-rich-surface button[data-select-cell]:focus-visible { opacity: 1; }
-@media (hover: none) { #editor .breditor-rich-surface button[data-select-cell] { opacity: 0.7; } }
+#editor .breditor-rich-surface :is(td, th):hover > button[data-select-cell],
+#editor .breditor-rich-surface button[data-select-cell]:focus-visible { opacity: 1; pointer-events: auto; }
+@media (hover: none) { #editor .breditor-rich-surface button[data-select-cell]:not(:focus-visible) { display: none; } }
 #editor .breditor-rich-surface [data-selected] { box-shadow: inset 0 0 0 2px var(--sc-accent); background: var(--sc-accent-bg); }
 #editor .breditor-rich-surface [data-source-cell] + [data-source-cell] { border-top: 1px dashed var(--sc-border-strong); }
 
@@ -950,6 +977,25 @@ html [data-breditor-shortcut-help] [data-close]:hover { background: var(--sc-bg-
   border-radius: var(--sc-radius-xl);
   background: var(--sc-bg-subtle);
 }
+#editor .breditor-rich-surface figure { position: relative; }
+/* The SDK's "Select image" button: a quiet pill on the image, shown on hover or keyboard focus. */
+#editor .breditor-rich-surface button[data-select-node] {
+  position: absolute;
+  top: var(--sc-space-5);
+  inset-inline-end: var(--sc-space-5);
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(17 17 19 / 0.72);
+  color: #fafafa;
+  font: var(--sc-weight-medium) var(--sc-text-xs) / 1.4 var(--sc-font);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--sc-fast) var(--sc-ease);
+}
+#editor .breditor-rich-surface figure:hover button[data-select-node],
+#editor .breditor-rich-surface button[data-select-node]:focus-visible { opacity: 1; }
+@media (hover: none) { #editor .breditor-rich-surface button[data-select-node] { opacity: 1; } }
 #editor .breditor-rich-surface figcaption {
   margin-top: var(--sc-space-4);
   color: var(--sc-text-muted);

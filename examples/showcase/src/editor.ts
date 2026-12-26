@@ -90,13 +90,19 @@ const toolbarLayout = {
     "undo", "redo", "|",
     { kind: "group", id: "sc-blocks", label: "Text style", items: ["paragraph", "sc-h1", "heading", "sc-h3", "blockquote", "sc-code-block"] },
     "|", "bold", "italic", "underline", "strike", "code", "sc-highlight", "sc-color",
-    "|", "bullet", "numbered", "tasks",
+    "|", "bullet", "numbered", "tasks", "outdent", "indent",
     "|", "link", "sc-image",
     { kind: "group", id: "sc-table", label: "Table", items: ["table", "row", "column", "delete-row", "delete-column", "merge", "split", "header", "table-caption"] },
     { kind: "group", id: "sc-insert", label: "Insert", items: ["horizontal-rule", "details", "page-break"] },
     "|", "clear-inline",
   ],
 } as const;
+
+/** Every control id the toolbar lays out. Only these are admitted: an admitted control the layout does not list would
+ * follow the row (and land in "Show more items"), so stock controls this page does not use stay out entirely. */
+const toolbarIds: ReadonlySet<string> = new Set(
+  toolbarLayout.items.flatMap(item => (typeof item === "string" ? (item === "|" ? [] : [item]) : [...item.items])),
+);
 
 type View = RichView;
 type Selection = { kind: string; block?: string; anchor?: { block: string }; focus?: { block: string } } | null;
@@ -223,6 +229,18 @@ function imageControl(pick: () => void): ToolbarControl {
   };
 }
 
+/** Initials avatars for the mention menu, keyed by the SDK's `data-mention-item="kind:id"` attribute. */
+function mountAvatarStyles(): { dispose(): void } {
+  const style = document.createElement("style");
+  style.dataset["showcaseAvatars"] = "";
+  style.textContent = people.map((person, index) => {
+    const initials = person.label.split(/\s+/).map(part => part[0] ?? "").join("").slice(0, 2).toUpperCase();
+    return `[data-breditor-mention] [data-mention-item="${person.kind}:${person.id}"]{--sc-avatar:"${initials}";--sc-avatar-hue:${(index * 67 + 150) % 360}}`;
+  }).join("\n");
+  document.head.append(style);
+  return { dispose: () => style.remove() };
+}
+
 /** Open the editor and its surfaces. The returned handle disposes them in the right order. */
 export async function openShowcase(host: HTMLElement, initial: LocalInitial, callbacks: ShowcaseCallbacks): Promise<Showcase> {
   let store: RichAssetStore | null = null;
@@ -284,7 +302,8 @@ export async function openShowcase(host: HTMLElement, initial: LocalInitial, cal
           swatchControl("sc-highlight", "Highlight colour", stockControl(standard, "background-color"), stockControl(standard, "reset-background-color"), highlightColors, "fill"),
           imageControl(pickImage),
         ];
-        return controls;
+        // The slash menu reuses the full list; the toolbar (and the context UI built on it) gets only what it lays out.
+        return controls.filter(control => toolbarIds.has(control.id));
       },
       resolveAsset: binding => (binding.asset === sampleImageAsset ? illustrationUrl() : store?.resolve(binding.asset)),
       onFiles: (files, position) => insert(files, position),
@@ -309,7 +328,7 @@ export async function openShowcase(host: HTMLElement, initial: LocalInitial, cal
       controls: ["paragraph", "sc-h1", "heading", "sc-h3", "bullet", "numbered", "tasks", "blockquote", "sc-code-block", "indent", "outdent"],
     }));
     mounted.push(mountContextMenu(ui, {
-      controls: ["undo", "redo", "bold", "italic", "link", "paragraph", "heading", "bullet", "numbered", "tasks", "blockquote", "row", "column", "delete-row", "delete-column", "merge", "split", "delete-node"],
+      controls: ["undo", "redo", "bold", "italic", "link", "paragraph", "heading", "bullet", "numbered", "tasks", "blockquote", "row", "column", "delete-row", "delete-column", "merge", "split"],
     }));
     const help = mountShortcutHelp(ui);
     mounted.push(help);
@@ -329,6 +348,7 @@ export async function openShowcase(host: HTMLElement, initial: LocalInitial, cal
     };
     mounted.push(mountSlashCommands(opened, { items: [...createSlashCommands(controls, picks, opened.uiLocale()), imageItem] }));
     mounted.push(mountMentions(opened, { items: people }));
+    mounted.push(mountAvatarStyles());
 
     let disposed = false;
     return {
