@@ -158,6 +158,12 @@ export interface RichEditorOptions<P extends RichSelectionPolicy="original"> ext
  onValuePolicy?:(notices:readonly StandardInlineValueNotice[])=>void;
 }
 export type RichDocumentEditorOptions=Omit<RichEditorOptions<"document-v1">,"core"|"selectionEditing"|"rangeEditing">&{core:RichDocumentCoreEditor;selectionEditing:"document-v1";rangeEditing?:"general-v1"};
+/** The text an input event inserts. WebKit (iOS autocorrect, macOS spelling) sends insertReplacementText
+ * with `data` null and the replacement in `dataTransfer`; reading `data` alone deletes the word. */
+function inputText(event:InputEvent):string|null {
+ if(event.data!==null||event.inputType!=="insertReplacementText")return event.data;
+ return event.dataTransfer?.getData("text/plain")||null;
+}
 function sameSelection(a:RichDocumentSelection|null,b:RichDocumentSelection|null):boolean {
  if(a?.kind!==b?.kind)return false;if(!a||!b)return a===b;
  if(a.kind==="node"&&b.kind==="node")return a.block===b.block;
@@ -916,7 +922,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   event.preventDefault();this.#attempt(()=>{
    const markdown=this.#captureMarkdownInput(event);this.#sync();
    if(markdown){this.#typeMarkdown(markdown,event.data!);return;}
-   const type=event.inputType;
+   const type=event.inputType,inputData=inputText(event);
    if(type!=="insertText"&&!type.startsWith("delete"))this.#boundary();
    const action=({formatBold:"bold",formatItalic:"italic",formatUnderline:"underline",formatStrikeThrough:"strike",formatSubscript:"subscript",formatSuperscript:"superscript",formatRemove:"clear-inline"} as Record<string,string>)[type],control=this.#controls.find(item=>item.control.id===action);if(control){control.view.activate();return;}
    if(this.#selectionFormat(action))return;
@@ -925,27 +931,27 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    if(this.#model.view.selection?.kind==="document"&&this.#document){
     if(type.startsWith("delete")){this.#replaceDocumentInput("",false);return;}
     if(type==="insertParagraph"||type==="insertLineBreak"){this.#replaceDocumentInput(type==="insertLineBreak"?"\n":"",false);return;}
-    if((type==="insertText"||type==="insertReplacementText")&&event.data)this.#replaceDocumentInput(event.data,type==="insertText");
+    if((type==="insertText"||type==="insertReplacementText")&&inputData)this.#replaceDocumentInput(inputData,type==="insertText");
     return;
    }
-   const gapIntent=this.#gap?gapInputIntent(this.#model,type,event.data):null;
+   const gapIntent=this.#gap?gapInputIntent(this.#model,type,inputData):null;
    if(gapIntent){this.#runGap(gapIntent);return;}
    if((type==="insertParagraph"||type==="insertLineBreak")&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true&&selectedFlowAtom(this.#model)){this.execute({kind:"insertParagraphAdjacent",data:{paragraph:this.#context().allocate("p"),side:type==="insertLineBreak"?"before":"after"}});return;}
    if(type==="insertParagraph"){const range=event.getTargetRanges?.()[0],target=this.#general&&range?readTarget(this.surface,range):null;const command=enter(this.#context(),this.#general,target&&target.anchor.block!==target.focus.block?target:undefined);if(command&&!this.#autolinkParagraph(command,target)&&!this.#codeEnter(command,target))this.execute(command);return;}
    const selection=this.#model.view.selection;
    if(isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsAtomEditing?.()===true&&selectedFlowAtom(this.#model)){
     if(type.startsWith("delete")){this.execute({kind:"deleteAtom",data:{paragraph:this.#allocate("p"),movement:type.includes("Backward")?"before":"after"}});return;}
-    if(type==="insertText"||type==="insertReplacementText"){const input=event.data??"";if(input)this.execute(type==="insertText"&&this.#model.view.historyGrouping==="typing-v1"?{kind:"replaceAtomTypingText",data:{paragraph:this.#allocate("p"),text:input,clockMs:this.#clock()}}:{kind:"replaceAtomPlainText",data:{paragraph:this.#allocate("p"),text:input}});return;}
+    if(type==="insertText"||type==="insertReplacementText"){const input=inputData??"";if(input)this.execute(type==="insertText"&&this.#model.view.historyGrouping==="typing-v1"?{kind:"replaceAtomTypingText",data:{paragraph:this.#allocate("p"),text:input,clockMs:this.#clock()}}:{kind:"replaceAtomPlainText",data:{paragraph:this.#allocate("p"),text:input}});return;}
    }
    if(selection?.kind!=="text")return;
    const ranges=event.getTargetRanges?.()??[],target=ranges[0]?readTarget(this.surface,ranges[0]):null;
    if(this.#general&&(type==="insertText"||type==="insertReplacementText"||type==="insertLineBreak")){
-    const text=type==="insertLineBreak"?"\n":event.data??"",data={selection:target&&!isCurrentCaretTarget(selection,target)?target:selection,text,prefix:this.#allocate("range")};
+    const text=type==="insertLineBreak"?"\n":inputData??"",data={selection:target&&!isCurrentCaretTarget(selection,target)?target:selection,text,prefix:this.#allocate("range")};
     this.execute(type==="insertText"&&this.#model.view.historyGrouping==="typing-v1"?{kind:"replaceGeneralRangeTypingText",data:{...data,clockMs:this.#clock()}}:{kind:"replaceGeneralRangePlainText",data});return;
    }
    if(type==="insertLineBreak"){this.execute(target&&!isCurrentCaretTarget(selection,target)?{kind:"replaceTextRange",data:{selection:target,text:"\n"}}:{kind:"insertHardBreak"});return;}
    if(type==="insertText"||type==="insertReplacementText"){
-    const input=event.data??"",caret=selection.anchor.block===selection.focus.block&&selection.anchor.offset===selection.focus.offset;
+    const input=inputData??"",caret=selection.anchor.block===selection.focus.block&&selection.anchor.offset===selection.focus.offset;
     if(type==="insertText"&&caret&&this.#model.view.historyGrouping==="typing-v1"&&(!target||isCurrentCaretTarget(selection,target)))this.execute({kind:"insertTypingText",data:{text:input,clockMs:this.#clock()}});
     else this.execute(target&&!isCurrentCaretTarget(selection,target)?{kind:"replaceTextRange",data:{selection:target,text:input}}:{kind:"insertPlainText",text:input});return;
    }

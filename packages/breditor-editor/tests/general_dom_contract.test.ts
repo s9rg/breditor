@@ -101,6 +101,16 @@ describe("guarded general DOM routing (synthetic events, not browser acceptance)
   it(`${mode}: plain paste uses the general path and an empty transfer never deletes`,()=>{
    const t=fixture(mode);try{for(const plain of ["pasted",""]){const event=new Event("paste",{bubbles:true,cancelable:true});Object.defineProperty(event,"clipboardData",{value:{files:[],getData:(type:string)=>type==="text/plain"?plain:""}});t.dom.surface.dispatchEvent(event);}expect(t.calls).toHaveLength(1);expect(t.calls[0]).toMatchObject({kind:"replaceGeneralRangePlainText",data:{selection:range(),text:"pasted"}});}finally{t.dom.dispose();}
   });
+  it(`${mode}: WebKit autocorrect replacement reads dataTransfer, so the word is replaced, not deleted`,()=>{
+   for(const general of [true,false]){const word=range(point("a","0"),point("a","1")),t=fixture(mode,general,true,range(point("a","1"),point("a","1")));try{
+    const get=(block:string)=>t.dom.surface.querySelector<HTMLElement>(`[data-rich-text="${block}"]`)!.firstChild!;
+    const event=new InputEvent("beforeinput",{inputType:"insertReplacementText",data:null,bubbles:true,cancelable:true});
+    Object.defineProperty(event,"dataTransfer",{value:{getData:(type:string)=>type==="text/plain"?"the":""}});
+    Object.defineProperty(event,"getTargetRanges",{value:()=>[{startContainer:get(word.anchor.block),startOffset:0,endContainer:get(word.focus.block),endOffset:1}]});
+    t.dom.surface.dispatchEvent(event);expect(event.defaultPrevented).toBe(true);
+    expect(JSON.stringify(t.calls.at(-1))).toContain('"the"');
+   }finally{t.dom.dispose();}}
+  });
   it(`${mode}: original input routes remain unchanged without a general opt-in`,()=>{
    const t=fixture(mode,false);try{input(t.dom,"insertReplacementText","Q");expect(t.calls.at(-1)?.kind).toBe("insertPlainText");expect(t.calls.some(c=>c.kind.startsWith("replaceGeneral"))).toBe(false);}finally{t.dom.dispose();}
   });

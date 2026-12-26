@@ -6,6 +6,11 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Safari (iOS autocorrect and macOS spelling corrections): accepting a
+  correction now replaces the word instead of deleting it. WebKit sends the
+  replacement in the input event's `dataTransfer` with `data` empty; the rich
+  and shared editors read only `data`, so "teh" became nothing rather than
+  "the". Both now read the replacement the way `@breditor/browser` already did.
 - iOS Safari: the first tap on an unfocused rich editor now places the caret
   and opens the keyboard. The block drag handle used to appear while the touch
   started, and WebKit treats content that appears then as a hover, so it
