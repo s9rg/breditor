@@ -20,6 +20,16 @@ readiness audit, while the strict `--require-pre-rc` check still guards the tag
 
 ### Added
 
+- **A new showcase demo, and `npm run demo` now opens it.** `examples/showcase`
+  is a vanilla TypeScript page built only on the public `@breditor/editor` API:
+  a one-row icon toolbar, the selection bubble, the slash and mention menus, a
+  block handle, swatch colour pickers, image upload, code highlighting, a
+  sample document that says what to try, and a light/dark theme. It uses
+  system fonts and its own small SVG icon set, with no new dependencies. No SDK
+  package or default changes. The old React page is now `npm run
+  demo:reference`. The page was written while the disk was too full to
+  install or build, so it has not been built or checked in a browser yet.
+
 - **Opt-in Prometheus metrics for the relay.** `serve` and `serve-documents`
   take `--metrics-listen ADDRESS` to serve `GET /metrics` in the Prometheus
   text exposition format 0.0.4 on a separate listener. It is off by default;

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)" />
+    <meta name="description" content="Try Breditor, a rich-text editor with a Rust core: headings, lists, tasks, tables, images, code, links and more." />
+    <title>Breditor · Rich-text editor demo</title>
+    <script>
+      // Apply a saved theme before first paint so the page never flashes the other scheme.
+      try {
+        const theme = localStorage.getItem("breditor-showcase-theme");
+        if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <a class="sc-skip" href="#editor">Skip to the editor</a>
+    <header class="sc-header">
+      <div class="sc-header__inner">
+        <a class="sc-wordmark" href="./" aria-label="Breditor demo home">
+          <span class="sc-wordmark__glyph" aria-hidden="true"></span>
+          <span>Breditor</span>
+        </a>
+        <div class="sc-header__actions">
+          <output class="sc-saved" id="saved" aria-live="polite" hidden></output>
+          <button class="sc-icon-button" type="button" id="shortcuts" data-icon="keyboard" data-tooltip="Keyboard shortcuts" data-shortcut="Alt+0" aria-label="Keyboard shortcuts" disabled></button>
+          <button class="sc-icon-button" type="button" id="reset" data-icon="reset" data-tooltip="Restore the sample document" aria-label="Restore the sample document" disabled></button>
+          <button class="sc-icon-button" type="button" id="theme" data-icon="moon" data-tooltip="Switch to dark theme" aria-label="Switch to dark theme"></button>
+          <a class="sc-docs" href="https://github.com/s9rg/breditor#readme" rel="noopener">
+            <span class="sc-docs__icon" data-icon="book" aria-hidden="true"></span>
+            <span>Docs</span>
+          </a>
+        </div>
+      </div>
+    </header>
+    <main class="sc-main">
+      <div id="editor" class="sc-editor" aria-busy="true">
+        <div class="sc-skeleton" aria-hidden="true">
+          <div class="sc-skeleton__toolbar"></div>
+          <div class="sc-skeleton__page">
+            <div class="sc-skeleton__line sc-skeleton__line--title"></div>
+            <div class="sc-skeleton__line"></div>
+            <div class="sc-skeleton__line"></div>
+            <div class="sc-skeleton__line sc-skeleton__line--short"></div>
+          </div>
+        </div>
+        <p class="sc-visually-hidden" role="status">Loading the editor…</p>
+      </div>
+      <div class="sc-error" id="error" role="alert" hidden></div>
+    </main>
+    <footer class="sc-footer">
+      <p>Runs entirely in your browser. Edits and images are kept on this device only.</p>
+    </footer>
+    <!-- Visual only: every control already carries its name for assistive technology. -->
+    <div class="sc-tooltip" id="tooltip" aria-hidden="true" hidden></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
