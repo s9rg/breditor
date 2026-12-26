@@ -1,0 +1,1042 @@
+/*
+ * Breditor showcase stylesheet.
+ *
+ * 1. Design tokens (light and dark in one place, via light-dark()).
+ * 2. Page frame: header, column, footer, loading state.
+ * 3. Editor chrome: the SDK's toolbar, popups, bubble, block handle, slash and mention menus, shortcut help.
+ * 4. Document typography inside the editing surface.
+ *
+ * The SDK injects its own scoped stylesheet into the editor root. Every override below therefore starts from
+ * `#editor` (or `html`, for menus the SDK mounts on <body>) so it wins on specificity, never on source order.
+ * Hooks used are the SDK's public class names and data attributes; see README.md for the few gaps.
+ */
+
+/* 1. Tokens ------------------------------------------------------------------------------------------------- */
+
+:root {
+  color-scheme: light dark;
+
+  /* Neutral greys, one accent. Pairs are light, dark. */
+  --sc-bg: light-dark(#ffffff, #111113);
+  --sc-bg-subtle: light-dark(#f7f7f8, #18181b);
+  --sc-bg-hover: light-dark(#f0f0f2, #232327);
+  --sc-bg-active: light-dark(#e7e7ea, #2c2c31);
+  --sc-border: light-dark(#e6e6e9, #2a2a2f);
+  --sc-border-strong: light-dark(#d4d4d8, #3b3b41);
+  --sc-text: light-dark(#18181b, #ededef);
+  --sc-text-muted: light-dark(#5f5f6a, #a1a1aa);
+  --sc-text-faint: light-dark(#71717a, #8b8b94);
+  --sc-accent: light-dark(#14805a, #3ecf8e);
+  --sc-accent-strong: light-dark(#0e6a4a, #6ee0ae);
+  --sc-accent-bg: light-dark(#e6f4ed, #133528);
+  --sc-accent-ink: light-dark(#0d5a3e, #8ce8bf);
+  --sc-on-accent: light-dark(#ffffff, #052417);
+  --sc-danger: light-dark(#c62828, #ff8a80);
+  --sc-selection: light-dark(rgb(20 128 90 / 0.18), rgb(62 207 142 / 0.28));
+  --sc-code-bg: light-dark(#f6f6f7, #17171a);
+  --sc-shadow-color: light-dark(rgb(15 15 20 / 0.08), rgb(0 0 0 / 0.5));
+  --sc-shadow-edge: light-dark(rgb(15 15 20 / 0.08), rgb(255 255 255 / 0.09));
+
+  /* Type: system stacks only (no web fonts). Six UI/body sizes, three heading sizes, three weights. */
+  --sc-font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --sc-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --sc-text-xs: 12px;
+  --sc-text-sm: 13px;
+  --sc-text-ui: 14px;
+  --sc-text-body: 17px;
+  --sc-text-h3: 20px;
+  --sc-text-h2: 25px;
+  --sc-text-h1: 36px;
+  --sc-leading: 1.65;
+  --sc-weight-regular: 400;
+  --sc-weight-medium: 500;
+  --sc-weight-bold: 650;
+
+  /* Spacing on a 4 px base. */
+  --sc-space-1: 2px;
+  --sc-space-2: 4px;
+  --sc-space-3: 6px;
+  --sc-space-4: 8px;
+  --sc-space-5: 12px;
+  --sc-space-6: 16px;
+  --sc-space-7: 24px;
+  --sc-space-8: 32px;
+  --sc-space-9: 48px;
+  --sc-space-10: 64px;
+
+  /* Radii and elevation: one recipe for every floating surface. */
+  --sc-radius-sm: 4px;
+  --sc-radius-md: 6px;
+  --sc-radius-lg: 10px;
+  --sc-radius-xl: 14px;
+  --sc-shadow-pop: 0 0 0 1px var(--sc-shadow-edge), 0 4px 12px var(--sc-shadow-color), 0 16px 40px var(--sc-shadow-color);
+  --sc-focus: 0 0 0 2px var(--sc-bg), 0 0 0 4px var(--sc-accent);
+
+  /* Motion. */
+  --sc-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --sc-fast: 120ms;
+  --sc-pop: 140ms;
+
+  /* Layout. */
+  --sc-header-height: 52px;
+  --sc-measure: 720px;
+  --sc-gutter: 24px;
+
+  /* Code colours for the SDK's opt-in highlighter (--breditor-code-* is its documented palette hook). */
+  --breditor-code-comment: light-dark(#6b6b76, #8b8b94);
+  --breditor-code-keyword: light-dark(#7c3aed, #c4a5ff);
+  --breditor-code-literal: light-dark(#b45309, #fbbf72);
+  --breditor-code-number: light-dark(#b45309, #fbbf72);
+  --breditor-code-operator: light-dark(#2563eb, #8ab4ff);
+  --breditor-code-string: light-dark(#15803d, #7ee2a8);
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+@media (max-width: 640px) {
+  :root { --sc-gutter: 18px; --sc-text-body: 16px; --sc-text-h1: 30px; --sc-text-h2: 22px; --sc-text-h3: 19px; }
+}
+
+/* 2. Page frame --------------------------------------------------------------------------------------------- */
+
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--sc-bg); -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--sc-bg);
+  color: var(--sc-text);
+  font: var(--sc-weight-regular) var(--sc-text-ui) / 1.5 var(--sc-font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+::selection { background: var(--sc-selection); }
+:focus-visible { outline: none; box-shadow: var(--sc-focus); }
+
+.sc-visually-hidden,
+#editor .breditor-rich-status {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.sc-skip {
+  position: fixed;
+  top: var(--sc-space-4);
+  left: var(--sc-space-4);
+  z-index: 100;
+  padding: var(--sc-space-4) var(--sc-space-5);
+  border-radius: var(--sc-radius-md);
+  background: var(--sc-text);
+  color: var(--sc-bg);
+  font-weight: var(--sc-weight-medium);
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+.sc-skip:focus-visible { transform: none; }
+
+/* Header: a hairline bar, never a hero. */
+.sc-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: var(--sc-header-height);
+  background: color-mix(in srgb, var(--sc-bg) 86%, transparent);
+  -webkit-backdrop-filter: saturate(1.6) blur(14px);
+  backdrop-filter: saturate(1.6) blur(14px);
+  border-bottom: 1px solid var(--sc-border);
+}
+.sc-header__inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sc-space-5);
+  height: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 max(var(--sc-space-6), env(safe-area-inset-left)) 0 max(var(--sc-space-6), env(safe-area-inset-right));
+}
+.sc-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  border-radius: var(--sc-radius-md);
+  color: var(--sc-text);
+  font-size: 15px;
+  font-weight: var(--sc-weight-bold);
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+.sc-wordmark__glyph {
+  display: grid;
+  place-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: var(--sc-text);
+  color: var(--sc-bg);
+  font-size: 13px;
+  font-weight: 750;
+  letter-spacing: 0;
+}
+.sc-wordmark__glyph::before { content: "B"; }
+.sc-header__actions { display: flex; align-items: center; gap: var(--sc-space-2); }
+
+.sc-icon-button,
+.sc-docs {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sc-space-3);
+  height: 32px;
+  min-width: 32px;
+  padding: 0 var(--sc-space-3);
+  border: 0;
+  border-radius: var(--sc-radius-md);
+  background: transparent;
+  color: var(--sc-text-muted);
+  font: var(--sc-weight-medium) var(--sc-text-ui) / 1 var(--sc-font);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--sc-fast) var(--sc-ease), color var(--sc-fast) var(--sc-ease);
+}
+.sc-icon-button:hover:not(:disabled),
+.sc-docs:hover { background: var(--sc-bg-hover); color: var(--sc-text); }
+.sc-icon-button:disabled { opacity: 0.4; cursor: default; }
+.sc-icon-button::before,
+.sc-docs__icon {
+  content: "";
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  background: currentColor;
+  -webkit-mask: var(--sc-icon) center / 20px 20px no-repeat;
+  mask: var(--sc-icon) center / 20px 20px no-repeat;
+}
+/* Restore asks for a second click: the armed button grows a visible prompt (its aria-label says the same). */
+.sc-icon-button[data-armed],
+.sc-icon-button[data-armed]:hover:not(:disabled) {
+  padding-inline-end: var(--sc-space-4);
+  background: color-mix(in srgb, var(--sc-danger) 12%, transparent);
+  color: var(--sc-danger);
+}
+.sc-icon-button[data-armed]::after { content: "Click again to restore"; font-size: var(--sc-text-sm); white-space: nowrap; }
+@media (max-width: 520px) { .sc-icon-button[data-armed]::after { content: "Again?"; } }
+.sc-docs { margin-inline-start: var(--sc-space-2); padding: 0 var(--sc-space-4) 0 var(--sc-space-3); border: 1px solid var(--sc-border); color: var(--sc-text); }
+
+.sc-saved {
+  margin-inline-end: var(--sc-space-3);
+  padding: 3px var(--sc-space-4);
+  border-radius: 999px;
+  background: var(--sc-bg-subtle);
+  color: var(--sc-text-muted);
+  font-size: var(--sc-text-xs);
+  font-weight: var(--sc-weight-medium);
+  white-space: nowrap;
+  transition: opacity 400ms var(--sc-ease);
+}
+.sc-saved::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: var(--sc-accent);
+  vertical-align: 1px;
+}
+.sc-saved[data-tone="warn"] { color: var(--sc-danger); background: color-mix(in srgb, var(--sc-danger) 10%, transparent); }
+.sc-saved[data-tone="warn"]::before { background: var(--sc-danger); }
+.sc-saved.is-fading { opacity: 0; }
+
+.sc-main { flex: 1; }
+.sc-footer {
+  padding: var(--sc-space-7) var(--sc-gutter) var(--sc-space-8);
+  color: var(--sc-text-faint);
+  font-size: var(--sc-text-sm);
+  text-align: center;
+}
+.sc-footer p { margin: 0; }
+
+.sc-error {
+  max-width: var(--sc-measure);
+  margin: var(--sc-space-8) auto;
+  padding: var(--sc-space-5) var(--sc-space-6);
+  border-radius: var(--sc-radius-lg);
+  background: color-mix(in srgb, var(--sc-danger) 9%, transparent);
+  color: var(--sc-danger);
+}
+
+/* Loading state: reserves the toolbar and the first lines so nothing jumps when Wasm is ready. */
+.sc-skeleton__toolbar {
+  height: 45px;
+  border-bottom: 1px solid var(--sc-border);
+}
+.sc-skeleton__page { max-width: var(--sc-measure); margin: 0 auto; padding: var(--sc-space-9) var(--sc-gutter); }
+.sc-skeleton__line {
+  height: 14px;
+  margin: 0 0 16px;
+  border-radius: 7px;
+  background: linear-gradient(90deg, var(--sc-bg-subtle), var(--sc-bg-hover), var(--sc-bg-subtle));
+  background-size: 200% 100%;
+  animation: sc-shimmer 1.4s linear infinite;
+}
+.sc-skeleton__line--title { width: 58%; height: 30px; margin-bottom: 28px; border-radius: 9px; }
+.sc-skeleton__line--short { width: 42%; }
+.sc-editor.is-failed .sc-skeleton { display: none; }
+@keyframes sc-shimmer { to { background-position: -200% 0; } }
+
+.sc-tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  gap: var(--sc-space-4);
+  max-width: 260px;
+  padding: 5px 8px;
+  border-radius: var(--sc-radius-md);
+  background: light-dark(#18181b, #f4f4f5);
+  color: light-dark(#fafafa, #18181b);
+  font: var(--sc-weight-medium) var(--sc-text-xs) / 1.3 var(--sc-font);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--sc-fast) var(--sc-ease);
+}
+.sc-tooltip.is-visible { opacity: 1; }
+.sc-tooltip kbd {
+  font: inherit;
+  font-family: var(--sc-font);
+  opacity: 0.62;
+  letter-spacing: 0.04em;
+}
+
+@keyframes sc-pop {
+  from { opacity: 0; transform: translateY(4px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sc-fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* 3. Editor chrome ------------------------------------------------------------------------------------------ */
+
+/* The SDK toggles `hidden` on many of its parts; never let a display rule below show one. */
+#editor [hidden],
+html [data-breditor-slash][hidden],
+html [data-breditor-mention][hidden] { display: none !important; }
+
+#editor {
+  max-width: none;
+  margin: 0;
+  color: var(--sc-text);
+  font: var(--sc-weight-regular) var(--sc-text-ui) / 1.4 var(--sc-font);
+}
+
+/* Fixed toolbar: one sticky, borderless row under the header. */
+#editor .breditor-rich-toolbar {
+  position: sticky;
+  top: var(--sc-header-height);
+  z-index: 30;
+  display: block;
+  padding: var(--sc-space-3) max(var(--sc-space-5), calc((100% - 980px) / 2));
+  border: 0;
+  border-bottom: 1px solid var(--sc-border);
+  border-radius: 0;
+  /* Opaque on purpose: a backdrop-filter here makes Chromium paint the overflowing form popovers see-through. */
+  background: var(--sc-bg);
+}
+#editor .breditor-toolbar-row {
+  align-items: center;
+  justify-content: center;
+  gap: var(--sc-space-1);
+}
+
+#editor .breditor-toolbar-separator {
+  align-self: center;
+  width: 1px;
+  height: 20px;
+  min-height: 0;
+  margin: 0 var(--sc-space-3);
+  background: var(--sc-border);
+}
+
+/* Every chrome button: ghost by default, tinted when pressed. (This page's swatches and upload button opt out.) */
+#editor :is(.breditor-rich-toolbar, [data-breditor-context-ui]) :is(button, summary):not(.sc-swatch, .sc-upload),
+#editor [data-breditor-block-toolbar-button] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sc-space-4);
+  min-width: 32px;
+  height: 32px;
+  padding: 0 var(--sc-space-3);
+  border: 0;
+  border-radius: var(--sc-radius-md);
+  background: transparent;
+  color: var(--sc-text-muted);
+  font: var(--sc-weight-medium) var(--sc-text-ui) / 1 var(--sc-font);
+  white-space: nowrap;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--sc-fast) var(--sc-ease), color var(--sc-fast) var(--sc-ease);
+}
+#editor summary::-webkit-details-marker { display: none; }
+#editor summary::marker { content: ""; }
+#editor :is(.breditor-rich-toolbar, [data-breditor-context-ui]) :is(button, summary):hover:not(:disabled, [aria-disabled="true"], .sc-swatch, .sc-upload),
+#editor details.breditor-inline-control[open] > summary,
+#editor [aria-expanded="true"]:is(button) {
+  background: var(--sc-bg-hover);
+  color: var(--sc-text);
+}
+#editor :is(.breditor-rich-toolbar, [data-breditor-context-ui]) :is(button, summary)[aria-pressed="true"]:not(.sc-swatch, .sc-upload),
+#editor :is(.breditor-rich-toolbar, [data-breditor-context-ui]) button[data-breditor-group-state="active"]:not(.sc-swatch, .sc-upload, [data-breditor-toolbar-group-button="sc-blocks"]) {
+  background: var(--sc-accent-bg);
+  color: var(--sc-accent-ink);
+}
+#editor :is(.breditor-rich-toolbar, [data-breditor-context-ui]) :is(button, summary)[aria-pressed="mixed"]:not(.sc-swatch, .sc-upload) {
+  background: linear-gradient(135deg, var(--sc-accent-bg) 50%, transparent 50%);
+  color: var(--sc-accent-ink);
+}
+#editor [data-breditor-group-state="mixed"] { border-style: none; }
+#editor :is(.breditor-rich-toolbar, [data-breditor-context-ui]) :is(button:disabled, [aria-disabled="true"]) {
+  opacity: 0.36;
+  cursor: default;
+}
+#editor :is(button, summary, input, select, textarea):focus-visible { outline: none; box-shadow: var(--sc-focus); }
+
+/* Icons: drawn by ::before wherever icon_styles.ts set --sc-icon (and `content`). */
+#editor :is(button, summary)::before,
+#editor [data-breditor-shortcut-help] [data-close]::before {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  background: currentColor;
+  -webkit-mask: var(--sc-icon) center / 20px 20px no-repeat;
+  mask: var(--sc-icon) center / 20px 20px no-repeat;
+}
+
+/* Dropdown groups and overflow. */
+#editor .breditor-toolbar-row > .breditor-toolbar-group > button[data-breditor-toolbar-group-button],
+#editor .breditor-toolbar-row > .breditor-toolbar-overflow > button[data-breditor-toolbar-more] { font-size: 0; gap: 0; }
+#editor .breditor-toolbar-row > .breditor-toolbar-group > [data-breditor-toolbar-group-button] { padding-inline-end: 2px; }
+#editor [data-breditor-toolbar-group-button]::after {
+  content: "";
+  width: 12px;
+  height: 12px;
+  margin-inline-start: 1px;
+  background: currentColor;
+  opacity: 0.7;
+  -webkit-mask: var(--sc-chevron) center / 12px 12px no-repeat;
+  mask: var(--sc-chevron) center / 12px 12px no-repeat;
+}
+#editor [data-breditor-toolbar-more]::after { content: none; }
+
+/* Popups: group menus, overflow, and every open form. One shadow, one radius, one motion. */
+#editor .breditor-rich-toolbar .breditor-toolbar-popup {
+  gap: var(--sc-space-1);
+  min-width: 220px;
+  max-height: min(70vh, 520px);
+  overflow: auto;
+  margin-top: var(--sc-space-3);
+  padding: var(--sc-space-3);
+  border: 0;
+  border-radius: var(--sc-radius-lg);
+  background: var(--sc-bg);
+  color: var(--sc-text);
+  box-shadow: var(--sc-shadow-pop);
+  animation: sc-pop var(--sc-pop) var(--sc-ease);
+}
+#editor .breditor-rich-toolbar .breditor-toolbar-popup .breditor-toolbar-popup {
+  margin: var(--sc-space-1) 0 var(--sc-space-2) var(--sc-space-5);
+  padding: 0;
+  box-shadow: none;
+  animation: none;
+}
+#editor .breditor-toolbar-popup > .breditor-toolbar-separator,
+#editor [data-breditor-context-ui="menu"] .breditor-toolbar-separator {
+  width: auto;
+  height: 1px;
+  margin: var(--sc-space-2) var(--sc-space-3);
+}
+#editor :is(.breditor-toolbar-popup, [data-breditor-context-ui="menu"]) .breditor-inline-control { display: flex; flex-direction: column; align-items: stretch; }
+#editor :is(.breditor-toolbar-popup, [data-breditor-context-ui="menu"]) :is(.breditor-inline-control > button, .breditor-inline-control > summary, .breditor-toolbar-group > button) {
+  flex: none;
+  justify-content: flex-start;
+  width: 100%;
+  height: 34px;
+  padding: 0 var(--sc-space-4);
+  color: var(--sc-text);
+  font-size: var(--sc-text-ui);
+  font-weight: var(--sc-weight-regular);
+  text-align: start;
+}
+#editor :is(.breditor-toolbar-popup, [data-breditor-context-ui="menu"]) :is(.breditor-inline-control > button, .breditor-inline-control > summary, .breditor-toolbar-group > button)::before { color: var(--sc-text-muted); }
+#editor :is(.breditor-toolbar-popup, [data-breditor-context-ui="menu"]) .breditor-toolbar-group > button { font-size: var(--sc-text-ui); gap: var(--sc-space-4); }
+#editor :is(.breditor-toolbar-popup, [data-breditor-context-ui="menu"]) [data-breditor-toolbar-group-button]::after { margin-inline-start: auto; }
+
+/* Forms (Link, code language, …) open as anchored popovers instead of pushing the toolbar open. */
+#editor details.breditor-inline-control {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+/* The SDK lets an open form grow to the full row (flex: 1 1 100%); as a popover it keeps its button's size. */
+#editor .breditor-toolbar-row > details.breditor-inline-control[open],
+#editor [data-breditor-context-ui] > details.breditor-inline-control[open] { flex: none; }
+#editor details.breditor-inline-control[open] > :not(summary) { margin-top: 0; }
+#editor details.breditor-inline-control[open]::details-content {
+  position: absolute;
+  top: calc(100% + var(--sc-space-3));
+  inset-inline-start: 0;
+  z-index: 50;
+  min-width: 280px;
+  padding: var(--sc-space-5);
+  border-radius: var(--sc-radius-lg);
+  background: var(--sc-bg);
+  color: var(--sc-text);
+  box-shadow: var(--sc-shadow-pop);
+  animation: sc-pop var(--sc-pop) var(--sc-ease);
+}
+#editor :is(details[data-rich-control="sc-highlight"], details[data-rich-control="sc-color"])[open]::details-content { min-width: 0; padding: var(--sc-space-4); }
+/* Inside a popup or menu, a form simply expands in place. */
+#editor :is(.breditor-toolbar-popup, [data-breditor-context-ui="menu"]) details.breditor-inline-control[open]::details-content {
+  position: static;
+  min-width: 0;
+  padding: var(--sc-space-3) var(--sc-space-4) var(--sc-space-4);
+  box-shadow: none;
+  animation: none;
+}
+/* Forms near the right edge open towards the left. */
+#editor .breditor-toolbar-row > details.breditor-inline-control:nth-last-child(-n + 6)[open]::details-content,
+#editor [data-breditor-context-ui="selection-toolbar"] > details.breditor-inline-control:nth-last-child(-n + 4)[open]::details-content {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+#editor details.breditor-inline-control label {
+  display: grid;
+  gap: var(--sc-space-2);
+  margin: 0 0 var(--sc-space-5);
+  color: var(--sc-text-muted);
+  font-size: var(--sc-text-xs);
+  font-weight: var(--sc-weight-medium);
+}
+#editor details.breditor-inline-control :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 var(--sc-space-4);
+  border: 1px solid var(--sc-border-strong);
+  border-radius: var(--sc-radius-md);
+  background: var(--sc-bg);
+  color: var(--sc-text);
+  font: var(--sc-text-ui) / 1.2 var(--sc-font);
+  transition: border-color var(--sc-fast) var(--sc-ease), box-shadow var(--sc-fast) var(--sc-ease);
+}
+#editor details.breditor-inline-control select { max-width: none; padding-inline-end: var(--sc-space-6); }
+#editor details.breditor-inline-control textarea { height: auto; padding: var(--sc-space-3) var(--sc-space-4); }
+#editor details.breditor-inline-control :is(input, select, textarea):focus-visible {
+  border-color: var(--sc-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sc-accent) 22%, transparent);
+}
+/* The form's Apply button: the one solid button in the chrome. */
+#editor details.breditor-inline-control > button[data-rich-action] {
+  width: 100%;
+  height: 34px;
+  justify-content: center;
+  background: var(--sc-text);
+  color: var(--sc-bg);
+  font-size: var(--sc-text-sm);
+}
+#editor details.breditor-inline-control > button[data-rich-action]:hover:not(:disabled) { background: var(--sc-accent); color: var(--sc-on-accent); }
+#editor details.breditor-inline-control > button[data-rich-action]::before { content: none; }
+#editor details.breditor-inline-control > small {
+  display: block;
+  margin-top: var(--sc-space-4);
+  color: var(--sc-text-muted);
+  font-size: var(--sc-text-xs);
+  line-height: 1.45;
+}
+#editor .breditor-control-panel { min-width: 0; }
+
+/* Swatch grid (this page's colour controls). */
+#editor .sc-swatches { display: grid; grid-template-columns: repeat(6, 28px); gap: var(--sc-space-3); }
+#editor .sc-swatch {
+  width: 28px;
+  min-width: 0;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--sc-border);
+  border-radius: var(--sc-radius-md);
+  background: var(--sc-swatch);
+  cursor: pointer;
+  transition: transform var(--sc-fast) var(--sc-ease), box-shadow var(--sc-fast) var(--sc-ease);
+}
+#editor .sc-swatch[data-kind="text"] {
+  background: var(--sc-bg);
+  color: var(--sc-swatch);
+  font: var(--sc-weight-bold) 14px / 1 var(--sc-font);
+}
+#editor .sc-swatch[data-kind="text"]::after { content: "A"; }
+#editor .sc-swatch:hover { transform: scale(1.08); box-shadow: 0 0 0 2px var(--sc-bg), 0 0 0 3px var(--sc-border-strong); }
+#editor .sc-swatch--none {
+  background: linear-gradient(135deg, transparent calc(50% - 0.75px), var(--sc-danger) calc(50% - 0.75px), var(--sc-danger) calc(50% + 0.75px), transparent calc(50% + 0.75px)), var(--sc-bg);
+}
+#editor .sc-swatch--none[data-kind="text"]::after { content: none; }
+
+/* Image upload popover. */
+#editor .sc-upload {
+  width: 100%;
+  height: 72px;
+  border: 1.5px dashed var(--sc-border-strong);
+  border-radius: var(--sc-radius-lg);
+  background: var(--sc-bg-subtle);
+  color: var(--sc-text);
+  font: var(--sc-weight-medium) var(--sc-text-ui) / 1 var(--sc-font);
+  cursor: pointer;
+}
+#editor .sc-upload:hover { border-color: var(--sc-accent); color: var(--sc-accent-ink); background: var(--sc-accent-bg); }
+#editor .sc-upload::before { content: none; }
+#editor .sc-upload__hint { margin: var(--sc-space-4) 0 0; color: var(--sc-text-muted); font-size: var(--sc-text-xs); line-height: 1.45; }
+
+/* Floating surfaces: selection bubble, context menu, block toolbar. */
+#editor [data-breditor-context-ui] {
+  gap: var(--sc-space-1);
+  padding: var(--sc-space-2);
+  border: 0;
+  border-radius: var(--sc-radius-lg);
+  background: var(--sc-bg);
+  color: var(--sc-text);
+  box-shadow: var(--sc-shadow-pop);
+  animation: sc-pop var(--sc-pop) var(--sc-ease);
+}
+#editor [data-breditor-context-ui="selection-toolbar"] { flex-wrap: nowrap; }
+#editor [data-breditor-context-ui="menu"] { min-width: 220px; padding: var(--sc-space-3); }
+
+/* Block handle: the SDK's block-toolbar button, redrawn as a grip that appears beside the current block. */
+#editor [data-breditor-block-toolbar-button] {
+  width: 24px;
+  min-width: 24px;
+  height: 28px;
+  padding: 0;
+  color: var(--sc-text-faint);
+  animation: sc-fade-in var(--sc-pop) var(--sc-ease);
+}
+#editor [data-breditor-block-toolbar-button]:hover,
+#editor [data-breditor-block-toolbar-button][aria-expanded="true"] { background: var(--sc-bg-hover); color: var(--sc-text); }
+#editor [data-breditor-block-toolbar-button] > span { display: none; }
+#editor [data-breditor-block-toolbar-button]::before { content: ""; }
+@media (max-width: 760px) {
+  /* No gutter to sit in on small screens; Alt+F10 and the slash menu still reach the same controls. */
+  #editor [data-breditor-block-toolbar-button] { display: none !important; }
+}
+
+/* Slash and mention menus (mounted on <body> by the SDK, with inline styles, hence !important). */
+html :is([data-breditor-slash], [data-breditor-mention]) {
+  min-width: 288px !important;
+  max-width: min(340px, calc(100vw - 16px)) !important;
+  max-height: min(380px, 60vh) !important;
+  padding: var(--sc-space-3) !important;
+  border: 0 !important;
+  border-radius: var(--sc-radius-lg) !important;
+  background: var(--sc-bg) !important;
+  color: var(--sc-text) !important;
+  box-shadow: var(--sc-shadow-pop) !important;
+  font: var(--sc-weight-regular) var(--sc-text-ui) / 1.35 var(--sc-font) !important;
+  animation: sc-pop var(--sc-pop) var(--sc-ease);
+  scrollbar-width: thin;
+}
+html :is([data-slash-item], [data-mention-item]) {
+  position: relative;
+  display: grid !important;
+  grid-template-columns: 36px minmax(0, 1fr);
+  column-gap: var(--sc-space-5);
+  align-items: center;
+  min-height: 46px;
+  padding: var(--sc-space-3) var(--sc-space-4) !important;
+  border-radius: var(--sc-radius-md) !important;
+  font-weight: var(--sc-weight-medium);
+}
+html :is([data-slash-item], [data-mention-item])::before {
+  content: "";
+  grid-row: 1 / span 2;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--sc-border);
+  border-radius: var(--sc-radius-md);
+  background: var(--sc-bg);
+}
+html :is([data-slash-item], [data-mention-item])::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc(var(--sc-space-4) + 8px);
+  width: 20px;
+  height: 20px;
+  margin-top: -10px;
+  background: var(--sc-text-muted);
+  -webkit-mask: var(--sc-icon, var(--sc-at)) center / 20px 20px no-repeat;
+  mask: var(--sc-icon, var(--sc-at)) center / 20px 20px no-repeat;
+}
+/* Mention rows show an initials avatar (set per person by the page as --sc-avatar / --sc-avatar-hue). */
+html [data-mention-item]::before {
+  content: var(--sc-avatar, "");
+  display: grid;
+  place-content: center;
+  border-radius: 50%;
+  border-color: transparent;
+  background: light-dark(hsl(var(--sc-avatar-hue, 150) 60% 90%), hsl(var(--sc-avatar-hue, 150) 35% 24%));
+  color: light-dark(hsl(var(--sc-avatar-hue, 150) 55% 28%), hsl(var(--sc-avatar-hue, 150) 70% 82%));
+  font-size: var(--sc-text-sm);
+  font-weight: var(--sc-weight-bold);
+}
+html [data-mention-item]::after { content: none; }
+html :is([data-slash-item], [data-mention-item]) > span {
+  color: var(--sc-text-muted) !important;
+  font-size: var(--sc-text-sm) !important;
+  font-weight: var(--sc-weight-regular);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html :is([data-slash-item], [data-mention-item]):hover,
+html :is([data-slash-item], [data-mention-item])[aria-selected="true"] { background: var(--sc-bg-hover) !important; }
+html :is([data-slash-item], [data-mention-item])[aria-selected="true"]::before { border-color: var(--sc-border-strong); }
+html :is([data-slash-status], [data-mention-status]) {
+  margin: var(--sc-space-3) var(--sc-space-4) !important;
+  color: var(--sc-text-muted) !important;
+  font-size: var(--sc-text-sm) !important;
+}
+/* The live count is for screen readers; sighted users only need the "no results" message. */
+html [role="listbox"]:not(:empty) + :is([data-slash-status], [data-mention-status]) {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px !important;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Keyboard shortcut help (a native modal dialog). */
+#editor [data-breditor-shortcut-help] > dialog::backdrop { background: light-dark(rgb(15 15 20 / 0.28), rgb(0 0 0 / 0.6)); }
+#editor [data-breditor-shortcut-help] .breditor-shortcut-help-panel {
+  gap: var(--sc-space-4);
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(680px, calc(100vh - 48px));
+  padding: var(--sc-space-7);
+  border: 0;
+  border-radius: var(--sc-radius-xl);
+  background: var(--sc-bg);
+  color: var(--sc-text);
+  box-shadow: var(--sc-shadow-pop);
+  font: var(--sc-text-ui) / 1.45 var(--sc-font);
+  animation: sc-pop 180ms var(--sc-ease);
+}
+#editor [data-breditor-shortcut-help] h2 { font-size: var(--sc-text-h3); font-weight: var(--sc-weight-bold); letter-spacing: -0.01em; }
+#editor [data-breditor-shortcut-help] p { color: var(--sc-text-muted); }
+#editor [data-breditor-shortcut-help] h3 {
+  margin: var(--sc-space-6) 0 var(--sc-space-2);
+  color: var(--sc-text-faint);
+  font-size: var(--sc-text-xs);
+  font-weight: var(--sc-weight-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+#editor [data-breditor-shortcut-help] :is(th, td) { padding: 7px 0; border: 0; background: none; color: inherit; font-weight: var(--sc-weight-regular); }
+#editor [data-breditor-shortcut-help] tr + tr > :is(th, td) { border-top: 1px solid var(--sc-border); }
+#editor [data-breditor-shortcut-help] table { border: 0; }
+#editor [data-breditor-shortcut-help] kbd {
+  display: inline-block;
+  min-width: 22px;
+  padding: 2px 6px;
+  border: 1px solid var(--sc-border-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--sc-radius-sm);
+  background: var(--sc-bg-subtle);
+  color: var(--sc-text);
+  font: var(--sc-weight-medium) var(--sc-text-xs) / 1.4 var(--sc-font);
+  text-align: center;
+}
+#editor [data-breditor-shortcut-help] [data-close] {
+  flex: none;
+  height: 34px;
+  padding: 0 var(--sc-space-6);
+  border: 1px solid var(--sc-border-strong);
+  border-radius: var(--sc-radius-md);
+  background: var(--sc-bg);
+  color: var(--sc-text);
+  font: var(--sc-weight-medium) var(--sc-text-ui) / 1 var(--sc-font);
+  cursor: pointer;
+}
+#editor [data-breditor-shortcut-help] [data-close]:hover { background: var(--sc-bg-hover); }
+
+/* 4. Document typography ------------------------------------------------------------------------------------ */
+
+#editor [data-breditor-placeholder-host] { min-width: 0; }
+#editor .breditor-rich-surface {
+  max-width: calc(var(--sc-measure) + 2 * var(--sc-gutter));
+  min-height: 60vh;
+  margin: 0 auto;
+  padding: var(--sc-space-9) var(--sc-gutter) var(--sc-space-10);
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--sc-text);
+  font: var(--sc-weight-regular) var(--sc-text-body) / var(--sc-leading) var(--sc-font);
+  caret-color: var(--sc-accent);
+  overflow-wrap: break-word;
+}
+#editor .breditor-rich-surface:focus { box-shadow: none; }
+#editor [data-breditor-placeholder] { color: var(--sc-text-faint); font: inherit; }
+
+#editor .breditor-rich-surface > :first-child { margin-top: 0; }
+#editor .breditor-rich-surface p { margin: 0.55em 0; }
+#editor .breditor-rich-surface :is(h1, h2, h3, h4, h5, h6) { color: var(--sc-text); font-weight: var(--sc-weight-bold); }
+#editor .breditor-rich-surface h1 { margin: 0 0 0.45em; font-size: var(--sc-text-h1); line-height: 1.15; letter-spacing: -0.025em; }
+#editor .breditor-rich-surface h2 { margin: 1.7em 0 0.45em; font-size: var(--sc-text-h2); line-height: 1.25; letter-spacing: -0.015em; }
+#editor .breditor-rich-surface h3 { margin: 1.5em 0 0.4em; font-size: var(--sc-text-h3); line-height: 1.35; letter-spacing: -0.01em; }
+#editor .breditor-rich-surface :is(h4, h5, h6) { margin: 1.4em 0 0.35em; font-size: 1em; }
+#editor .breditor-rich-surface h1 + p { color: var(--sc-text-muted); font-size: 1.06em; }
+
+#editor .breditor-rich-surface :is(ul, ol) { margin: 0.55em 0; padding-inline-start: 1.6em; }
+#editor .breditor-rich-surface li { margin: 0.2em 0; padding-inline-start: 0.2em; }
+#editor .breditor-rich-surface li > p { margin: 0; }
+#editor .breditor-rich-surface li::marker { color: var(--sc-text-faint); }
+#editor .breditor-rich-surface ol > li::marker { font-variant-numeric: tabular-nums; }
+
+/* Task lists: a custom checkbox drawn on the native input (still the native control for keyboard and AT). */
+#editor .breditor-rich-surface [data-task-list] { padding-inline-start: 0.1em; }
+#editor .breditor-rich-surface [data-rich-task] { grid-template-columns: 22px minmax(0, 1fr); gap: var(--sc-space-4); margin: 0.3em 0; }
+#editor .breditor-rich-surface [data-task-body] > p { margin: 0; }
+#editor .breditor-rich-surface input[data-task-check] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: grid;
+  place-content: center;
+  width: 18px;
+  height: 18px;
+  margin: 0.32em 0 0;
+  border: 1.5px solid var(--sc-border-strong);
+  border-radius: 5px;
+  background: var(--sc-bg);
+  cursor: pointer;
+  transition: background-color var(--sc-fast) var(--sc-ease), border-color var(--sc-fast) var(--sc-ease);
+}
+#editor .breditor-rich-surface input[data-task-check]:hover:not(:disabled) { border-color: var(--sc-accent); }
+#editor .breditor-rich-surface input[data-task-check]:checked { border-color: var(--sc-accent); background: var(--sc-accent); }
+#editor .breditor-rich-surface input[data-task-check]:checked::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  background: var(--sc-on-accent);
+  -webkit-mask: var(--sc-check) center / 14px 14px no-repeat;
+  mask: var(--sc-check) center / 14px 14px no-repeat;
+}
+#editor .breditor-rich-surface [data-rich-task]:has(> input[data-task-check]:checked) > [data-task-body] > p {
+  color: var(--sc-text-faint);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--sc-text-faint) 60%, transparent);
+}
+@media (pointer: coarse) {
+  #editor .breditor-rich-surface [data-rich-task] { grid-template-columns: 44px minmax(0, 1fr); }
+  #editor .breditor-rich-surface input[data-task-check] { width: 24px; height: 24px; margin: 0.1em 0 0 10px; }
+}
+
+#editor .breditor-rich-surface blockquote {
+  margin: 1.2em 0;
+  padding: 0.1em 0 0.1em 1.1em;
+  border-inline-start: 3px solid var(--sc-border-strong);
+  border-left-color: var(--sc-border-strong);
+  color: var(--sc-text-muted);
+}
+#editor .breditor-rich-surface blockquote > p { margin: 0.35em 0; }
+
+#editor .breditor-rich-surface pre {
+  margin: 1.1em 0;
+  padding: var(--sc-space-6) 18px;
+  border: 1px solid var(--sc-border);
+  border-radius: var(--sc-radius-lg);
+  background: var(--sc-code-bg);
+  color: var(--sc-text);
+  font: 14px / 1.6 var(--sc-font-mono);
+  tab-size: 2;
+  overflow: auto;
+}
+#editor .breditor-rich-surface pre code { font: inherit; }
+#editor .breditor-rich-surface :not(pre) > code,
+#editor .breditor-rich-surface .breditor-inline-code {
+  padding: 0.1em 0.3em;
+  border: 1px solid var(--sc-border);
+  border-radius: var(--sc-radius-sm);
+  background: var(--sc-bg-subtle);
+  font-family: var(--sc-font-mono);
+  font-size: 0.86em;
+}
+
+#editor .breditor-rich-surface a {
+  color: var(--sc-accent-strong);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, var(--sc-accent) 45%, transparent);
+}
+#editor .breditor-rich-surface a:hover { text-decoration-color: currentColor; }
+
+/* Highlights are pale fills; keep their text dark so they stay readable in the dark theme too. */
+#editor .breditor-rich-surface .breditor-inline-background-color {
+  padding: 0.05em 0.1em;
+  border-radius: 3px;
+  color: #18181b;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+#editor .breditor-rich-surface hr {
+  margin: 2.2em 0;
+  border: 0;
+  border-top: 1px solid var(--sc-border);
+}
+
+#editor .breditor-rich-surface table {
+  width: auto;
+  margin: 1.2em 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--sc-border);
+  border-radius: var(--sc-radius-lg);
+  overflow: hidden;
+  font-size: 0.94em;
+}
+#editor .breditor-rich-surface :is(td, th) {
+  min-width: 80px;
+  padding: var(--sc-space-4) var(--sc-space-5);
+  border: 0;
+  border-inline-end: 1px solid var(--sc-border);
+  border-bottom: 1px solid var(--sc-border);
+  text-align: start;
+  vertical-align: top;
+}
+#editor .breditor-rich-surface tr > :last-child { border-inline-end: 0; }
+#editor .breditor-rich-surface tr:last-child > * { border-bottom: 0; }
+#editor .breditor-rich-surface th { background: var(--sc-bg-subtle); font-weight: var(--sc-weight-bold); }
+#editor .breditor-rich-surface :is(td, th) p { margin: 0; }
+#editor .breditor-rich-surface caption[data-rich-table-caption] { padding-top: var(--sc-space-4); color: var(--sc-text-muted); font-size: var(--sc-text-sm); }
+/* The SDK's per-cell selection button: an overlay in the cell corner, shown on hover or keyboard focus so it never
+ * squeezes the cell text. Touch screens skip it (cell text stays editable; selection still works from the keyboard). */
+#editor .breditor-rich-surface :is(td, th) { position: relative; }
+#editor .breditor-rich-surface button[data-select-cell] {
+  position: absolute;
+  top: 6px;
+  inset-inline-end: 6px;
+  min-width: 0;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: var(--sc-radius-sm);
+  background: var(--sc-bg-active);
+  color: var(--sc-text-muted);
+  font: var(--sc-weight-medium) 11px / 1.4 var(--sc-font);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--sc-fast) var(--sc-ease);
+}
+#editor .breditor-rich-surface :is(td, th):hover > button[data-select-cell],
+#editor .breditor-rich-surface button[data-select-cell]:focus-visible { opacity: 1; pointer-events: auto; }
+@media (hover: none) { #editor .breditor-rich-surface button[data-select-cell]:not(:focus-visible) { display: none; } }
+#editor .breditor-rich-surface [data-selected] { box-shadow: inset 0 0 0 2px var(--sc-accent); background: var(--sc-accent-bg); }
+#editor .breditor-rich-surface [data-source-cell] + [data-source-cell] { border-top: 1px dashed var(--sc-border-strong); }
+
+#editor .breditor-rich-surface [data-node-selected] { outline: 2px solid var(--sc-accent); outline-offset: 3px; border-radius: var(--sc-radius-md); }
+
+#editor .breditor-rich-surface figure {
+  margin: 1.8em 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+#editor .breditor-rich-surface figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--sc-radius-xl);
+  background: var(--sc-bg-subtle);
+}
+#editor .breditor-rich-surface figure { position: relative; }
+/* The SDK's "Select image" button: a quiet pill on the image, shown on hover or keyboard focus. */
+#editor .breditor-rich-surface button[data-select-node] {
+  position: absolute;
+  top: var(--sc-space-5);
+  inset-inline-end: var(--sc-space-5);
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(17 17 19 / 0.72);
+  color: #fafafa;
+  font: var(--sc-weight-medium) var(--sc-text-xs) / 1.4 var(--sc-font);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--sc-fast) var(--sc-ease);
+}
+#editor .breditor-rich-surface figure:hover button[data-select-node],
+#editor .breditor-rich-surface button[data-select-node]:focus-visible { opacity: 1; }
+@media (hover: none) { #editor .breditor-rich-surface button[data-select-node] { opacity: 1; } }
+#editor .breditor-rich-surface figcaption {
+  margin-top: var(--sc-space-4);
+  color: var(--sc-text-muted);
+  font-size: var(--sc-text-ui);
+  text-align: center;
+}
+
+#editor .breditor-rich-surface details[data-rich-details] {
+  margin: 1.4em 0;
+  padding: var(--sc-space-3) var(--sc-space-6);
+  border: 1px solid var(--sc-border);
+  border-radius: var(--sc-radius-lg);
+  background: var(--sc-bg-subtle);
+}
+#editor .breditor-rich-surface details[data-rich-details] > summary[data-rich-text] { padding: var(--sc-space-2) 0; font-weight: var(--sc-weight-bold); }
+#editor .breditor-rich-surface details[data-rich-details][open] > summary[data-rich-text] { margin-bottom: var(--sc-space-2); border-bottom: 1px solid var(--sc-border); }
+
+#editor .breditor-rich-surface .breditor-mention {
+  padding: 0.05em 0.3em;
+  border-radius: var(--sc-radius-sm);
+  background: var(--sc-accent-bg);
+  color: var(--sc-accent-ink);
+  font-weight: var(--sc-weight-medium);
+}
+
+/* Reduced motion: keep every state change, drop the movement. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+  .sc-skeleton__line { animation: none; }
+}
+
+/* Windows high contrast and forced colours: let the system draw borders and focus. */
+@media (forced-colors: active) {
+  #editor :is(button, summary)::before,
+  .sc-icon-button::before,
+  .sc-docs__icon { background: ButtonText; }
+  #editor :is(.breditor-rich-toolbar, [data-breditor-context-ui]) [aria-pressed="true"] { outline: 2px solid Highlight; }
+  :focus-visible { outline: 2px solid Highlight; }
+}

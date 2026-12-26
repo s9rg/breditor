@@ -264,3 +264,51 @@ test("React SDK example keeps the saved checkpoint through session storage failu
   await expect(body).toHaveText("Replacement draft");
   expect(errors).toEqual([]);
 });
+
+test("showcase loads its sample, keeps one toolbar row and drives the bubble, slash menu, theme and restore", { tag: "@showcase" }, async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+  await page.goto("http://127.0.0.1:4215/");
+  const editor = page.locator("#editor");
+  await expect(editor).not.toHaveAttribute("aria-busy", "true");
+  // The hand-written sample is admitted by Rust (a rejected document would leave the error box and no title).
+  await expect(page.locator('[data-rich-text="title"]')).toHaveText("Write without friction");
+  await expect(page.locator("#error")).toBeHidden();
+  await expect(page.locator(".breditor-rich-surface table")).toHaveCount(1);
+  await expect(page.locator('.breditor-rich-surface figure img[src^="data:image/svg+xml"]')).toHaveCount(1);
+  const row = await page.locator(".breditor-toolbar-row").boundingBox();
+  expect(row!.height).toBeLessThan(48);
+
+  // Selecting text shows the formatting bubble.
+  await page.locator('[data-rich-text="intro"] strong').dblclick();
+  await expect(page.locator('[data-breditor-context-ui="selection-toolbar"]')).toBeVisible();
+
+  // "/" on a new empty line opens the slash menu.
+  const outro = page.locator('[data-rich-text="outro"]');
+  await outro.click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/");
+  const slash = page.locator("[data-breditor-slash]");
+  await expect(slash).toBeVisible();
+  await expect(slash.locator('[data-slash-item="heading-1"]')).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.type(" Showcase edit");
+  await expect(page.locator(".breditor-rich-surface")).toContainText("Showcase edit");
+
+  // The theme toggle flips and remembers the colour scheme.
+  const before = await page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  await page.locator("#theme").click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", before === "dark" ? "light" : "dark");
+  expect(await page.evaluate(() => localStorage.getItem("breditor-showcase-theme"))).toBe(before === "dark" ? "light" : "dark");
+
+  // Restore asks for a second click, then brings the sample back.
+  const reset = page.locator("#reset");
+  await reset.click();
+  await expect(reset).toHaveAttribute("data-armed", "");
+  await reset.click();
+  await expect(page.locator('[data-rich-text="title"]')).toHaveText("Write without friction");
+  await expect(page.locator(".breditor-rich-surface")).not.toContainText("Showcase edit");
+  expect(errors).toEqual([]);
+});

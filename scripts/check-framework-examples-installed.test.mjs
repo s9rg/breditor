@@ -50,13 +50,13 @@ test("framework evidence requires every example in every browser even when total
   const browser = project => ({projectName: project, projectId: project, expectedStatus: "passed", status: "expected", results: [{status: "passed"}]});
   const output = {
     errors: [],
-    stats: {expected: 12, skipped: 0, unexpected: 0, flaky: 0},
+    stats: {expected: frameworkExamples.length * projects.length, skipped: 0, unexpected: 0, flaky: 0},
     suites: [{
       file: "examples.spec.ts",
       specs: frameworkExamples.map(id => ({id, tags: [id], tests: projects.map(browser)})),
     }],
   };
-  assert.deepEqual(validateFrameworkBrowserReport(output, output), {count: 12, projects});
+  assert.deepEqual(validateFrameworkBrowserReport(output, output), {count: frameworkExamples.length * projects.length, projects});
   const react = output.suites[0].specs.find(spec => spec.id === "react-sdk");
   react.tests.pop();
   output.suites[0].specs.push({id: "extra-react", tags: ["react-sdk"], tests: [browser("chromium")]});
