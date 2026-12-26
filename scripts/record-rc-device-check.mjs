@@ -113,7 +113,7 @@ export function buildRecord(results,{date,waivers=new Map(),sources=[]}={}){
  const verdict=checklist.some(item=>item.status==="failed")?"failed"
   :checklist.every(item=>item.status==="passed"||item.status==="waived")&&commits.length===1&&commits[0]!==null&&bundles.length===1&&!devices.some(device=>device.build.builtDirty!==false)?"passed":"open";
  return {format:recordFormat,formatVersion:recordFormatVersion,date,
-  scope:"Release-candidate checks on physical devices: docs/RC_DEVICE_CHECKLIST.md, the real-device touch and OS input items in docs/V1_RELEASE_PLAN.md. A person ran each step; the tester's outcome is the result. Editor checks were recomputed from the recorded editor state by experiments/rc-device-check/steps.mjs.",
+  scope:"Release-candidate checks on real devices: docs/RC_DEVICE_CHECKLIST.md, the real-device touch and OS input items in docs/V1_RELEASE_PLAN.md (the iOS Simulator stands in for an iPhone or iPad under the owner decision of 2026-12-24, and an agent may run it). Each run's device label says what ran it; the tester's outcome is the result. Editor checks were recomputed from the recorded editor state by experiments/rc-device-check/steps.mjs.",
   build:{commit:commits.length===1?commits[0]:null,commits,bundleSha256:bundles.length===1?bundles[0]:null,clean:!devices.some(device=>device.build.builtDirty!==false)},
   verdict,checklist,issues,devices};
 }

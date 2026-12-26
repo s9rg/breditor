@@ -212,12 +212,26 @@ describe("multi-block moves through the handle",()=>{
 });
 
 describe("touch and pen block drag",()=>{
- /** Show the handle on `block` with a passive touch press on its text, then long-press the handle. */
+ /** Show the handle on `block` with a passive touch tap on its text, then long-press the handle. */
  function longPress(t:{element:(b:string)=>HTMLElement;drag:{handle:HTMLButtonElement}},block:string,pointerType="touch"){
   const press=pe(t.element(block),"pointerdown",{pointerType,id:9});pe(t.element(block),"pointerup",{pointerType,id:9});
+  t.element(block).dispatchEvent(new MouseEvent("click",{bubbles:true}));
   expect(press.defaultPrevented).toBe(false);
   pe(t.drag.handle,"pointerdown",{pointerType,x:10,y:10});
  }
+ it("shows a hidden handle only after the tap's click, so iOS still focuses on the first tap",()=>{
+  const t=localFixture({},{selection:null});try{
+   expect(t.drag.handle.hidden).toBe(true);
+   pe(t.element("b"),"pointerdown",{pointerType:"touch",id:9});expect(t.drag.handle.hidden).toBe(true);
+   pe(t.element("b"),"pointerup",{pointerType:"touch",id:9});expect(t.drag.handle.hidden).toBe(true);
+   t.element("b").dispatchEvent(new MouseEvent("click",{bubbles:true}));expect(t.drag.handle.hidden).toBe(false);
+   // A press that turns into a scroll never shows it.
+   const fresh=localFixture({},{selection:null});try{
+    pe(fresh.element("c"),"pointerdown",{pointerType:"touch",id:3});pe(fresh.element("c"),"pointercancel",{pointerType:"touch",id:3});
+    fresh.element("c").dispatchEvent(new MouseEvent("click",{bubbles:true}));expect(fresh.drag.handle.hidden).toBe(true);
+   }finally{fresh.dispose();}
+  }finally{t.dispose();}
+ });
  it("starts only after a long press on the handle and sends the same single move",()=>{
   const onMove=vi.fn(),t=localFixture({onMove});try{
    capture(t.drag.handle);longPress(t,"b");

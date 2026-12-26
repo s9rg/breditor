@@ -103,12 +103,25 @@ function certificate(directory,addresses){
  return {key:readFileSync(key),cert:readFileSync(cert)};
 }
 
+/** The WHATWG Fetch "bad ports": browsers refuse them, and iOS Safari just shows a blank page (4190,
+ * the old default, is one). https://fetch.spec.whatwg.org/#port-blocking */
+export const browserBlockedPorts=new Set([1,7,9,11,13,15,17,19,20,21,22,23,25,37,42,43,53,69,77,79,87,95,101,102,103,104,109,110,111,113,115,117,119,123,135,137,139,143,161,179,389,427,465,512,513,514,515,526,530,531,532,540,548,554,556,563,587,601,636,989,990,993,995,1719,1720,1723,2049,3659,4045,4190,5060,5061,6000,6566,6665,6666,6667,6668,6669,6679,6697,10080]);
+export const defaultPorts=Object.freeze({secure:4192,local:4191});
+/** A listening port a phone's browser will actually open, or an explanation of why not. */
+export function checkPort(name,value){
+ const port=Number(value);
+ if(!Number.isInteger(port)||port<1||port>65535)throw Error(`--${name} must be a port number from 1 to 65535, not "${value}"`);
+ if(browserBlockedPorts.has(port))throw Error(`--${name} ${port} is on the browsers' blocked-port list; Safari and Chrome will not open it. Pick another port.`);
+ return port;
+}
+
 async function main(args){
  const {values}=parseArgs({args,options:{
-  build:{type:"boolean",default:false},port:{type:"string",default:"4190"},"local-port":{type:"string",default:"4191"},
+  build:{type:"boolean",default:false},port:{type:"string",default:String(defaultPorts.secure)},"local-port":{type:"string",default:String(defaultPorts.local)},
   host:{type:"string",default:"0.0.0.0"},cert:{type:"string"},key:{type:"string"},
   results:{type:"string",default:join(repository,"target/rc-device-check/results")},
  }});
+ const securePort=checkPort("port",values.port),localPort=checkPort("local-port",values["local-port"]);
  if(values.build)execFileSync("npm",["run","rc:device-check:build"],{cwd:repository,stdio:"inherit"});
  const dist=join(repository,"target/rc-device-check/dist");
  const files=readPage(dist);
@@ -121,8 +134,8 @@ async function main(args){
  const tls=values.cert?{cert:readFileSync(values.cert),key:readFileSync(values.key)}:certificate(join(repository,"target/rc-device-check/tls"),addresses);
  const secure=createHttpsServer(tls,handle),local=createHttpServer(handle);
  await Promise.all([
-  new Promise((ready,reject)=>{secure.once("error",reject);secure.listen(Number(values.port),values.host,ready);}),
-  new Promise((ready,reject)=>{local.once("error",reject);local.listen(Number(values["local-port"]),"127.0.0.1",ready);}),
+  new Promise((ready,reject)=>{secure.once("error",reject);secure.listen(securePort,values.host,ready);}),
+  new Promise((ready,reject)=>{local.once("error",reject);local.listen(localPort,"127.0.0.1",ready);}),
  ]);
  console.log(`RC device check: build ${info.builtCommit?.slice(0,12)??"unknown"}${info.builtDirty?" (dirty)":""}, head ${info.headCommit.slice(0,12)}${info.headDirty?" (dirty)":""}, bundle ${info.bundleSha256.slice(0,12)}`);
  if(info.builtCommit!==info.headCommit)console.log("Warning: the page was built from another commit. Rebuild with npm run rc:device-check -- --build.");

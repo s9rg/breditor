@@ -181,10 +181,17 @@ export function mountRichBlockDragPort(port:RichBlockDragPort,options:RichBlockD
  // Hover/focus ownership of the single floating handle. A touch or pen press on text only moves the
  // handle (passively): it never prevents scrolling, selection or the caret.
  surface.addEventListener("pointermove",event=>{if(event.pointerType==="mouse")delete layer.dataset["pointer"];if(drag||mode||press)return;const element=(event.target as Element|null)?.closest?.<HTMLElement>("[data-rich-block]");const block=element?.dataset["richBlock"];setActive(block?richHandleBlock(model(),block):null);},{signal});
- surface.addEventListener("pointerdown",event=>{if(!touchLike(event)||drag||mode||press)return;layer.dataset["pointer"]="touch";const block=(event.target as Element|null)?.closest?.<HTMLElement>("[data-rich-block]")?.dataset["richBlock"];if(block)setActive(richHandleBlock(model(),block));},{signal,passive:true});
+ // iOS WebKit treats content that becomes visible between a touch's start and its synthetic click as a
+ // hover: it then drops the click and the focus, so the first tap on an unfocused editor placed no
+ // caret. A hidden handle therefore waits for the tap's click (or the focus it brings); an already
+ // visible one just moves.
+ let touchBlock:string|null=null;
+ surface.addEventListener("pointerdown",event=>{if(!touchLike(event)||drag||mode||press)return;layer.dataset["pointer"]="touch";touchBlock=null;const block=(event.target as Element|null)?.closest?.<HTMLElement>("[data-rich-block]")?.dataset["richBlock"];if(!block)return;const target=richHandleBlock(model(),block);if(handle.hidden)touchBlock=target;else setActive(target);},{signal,passive:true});
+ surface.addEventListener("click",()=>{if(touchBlock===null)return;const block=touchBlock;touchBlock=null;setActive(block);},{signal});
+ surface.addEventListener("pointercancel",()=>{touchBlock=null;},{signal,passive:true});
  // Focus follows the caret's block; a focus that arrives before its selection is published keeps the
  // block a touch press already chose.
- surface.addEventListener("focusin",()=>{if(handle.matches(":hover"))return;const block=richSelectionBlock(model());if(block||layer.dataset["pointer"]!=="touch")setActive(block);},{signal});
+ surface.addEventListener("focusin",()=>{if(handle.matches(":hover"))return;const block=richSelectionBlock(model())??touchBlock;touchBlock=null;if(block||layer.dataset["pointer"]!=="touch")setActive(block);},{signal});
  handle.addEventListener("focus",()=>{if(!active)setActive(richSelectionBlock(model()));},{signal});
  handle.addEventListener("blur",()=>{if(mode)cancelMode(ui.text("blockDragCancelled"));},{signal});
  // The handle never starts an HTML5 drag or a long-press context menu.

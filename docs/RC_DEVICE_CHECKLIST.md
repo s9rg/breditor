@@ -62,12 +62,14 @@ use the `https://` address with a certificate made for this run, and this comput
 
    ```text
    This computer:      http://127.0.0.1:4191/
-   Phones and others:  https://192.168.1.20:4190/
+   Phones and others:  https://192.168.1.20:4192/
    ```
 
    It warns if the build is not from the checked-out commit. Keep it running until every device is
    done. Use `--port` and `--local-port` to change the ports, or `--cert`/`--key` to use your own
    certificate (for example one from `mkcert`, which avoids the warning on devices that trust it).
+   The script refuses ports on the browsers' blocked-port list: on one of those (4190, the old
+   default, is one) iOS Safari shows only a blank page.
 4. Put the phones and the Windows machine on the same Wi-Fi as this computer. On macOS, allow
    incoming connections for `node` if the firewall asks.
 
