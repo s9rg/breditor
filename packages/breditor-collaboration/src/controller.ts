@@ -111,6 +111,12 @@ export interface SharedDomOptions<P extends SharedSelectionPolicy="original"> ex
 export type SharedDocumentDomOptions=Omit<SharedDomOptions<"document-v1">,"selectionEditing">&{selectionEditing:"document-v1"};
 interface Work<P extends SharedSelectionPolicy> {run:(context:ActionContext<P>)=>void;revision:string;focus:boolean;boundary:boolean;accepted?:((display:boolean)=>void)|undefined;completion?:RichSearchCompletion|undefined}
 type Composition=({block:string;original:string;revision:string;release:()=>void;target?:Extract<RichSelection,{kind:"text"}>}|{document:true;revision:string;release:()=>void}|{atom:true;revision:string;release:()=>void}|{gap:true;revision:string;release:()=>void})&{lastComposingKeyWasEscape?:boolean};
+/** The text an input event inserts. WebKit (iOS autocorrect, macOS spelling) sends insertReplacementText
+ * with `data` null and the replacement in `dataTransfer`; reading `data` alone deletes the word. */
+function inputText(event:InputEvent):string|null{
+ if(event.data!==null||event.inputType!=="insertReplacementText")return event.data;
+ return event.dataTransfer?.getData("text/plain")||null;
+}
 function sameSelection(a:SharedDocumentSelection|null,b:SharedDocumentSelection|null):boolean{
  if(a?.kind!==b?.kind)return false;if(!a||!b)return a===b;
  if(a.kind==="node"&&b.kind==="node")return a.block===b.block;
@@ -713,7 +719,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  #input(event:InputEvent):void{if(this.#model.view.readOnly===true){event.preventDefault();return;}
   // Chromium can commit a composition on a selected atom or a gap as a plain insertText with no compositionend.
   const atom=this.#composition;if(atom&&("atom" in atom||"gap" in atom)&&!event.isComposing&&event.inputType==="insertText"){this.#composition=undefined;const pending=this.#queue;this.#queue=[];queueMicrotask(()=>this.#finishComposition(atom,pending,true));}
-  if(this.#composition||event.isComposing)return;event.preventDefault();this.#attempt(()=>{const markdown=this.#captureMarkdownInput(event);this.#sync();if(markdown){this.#typeMarkdown(markdown,event.data!);return;}const kind=event.inputType;
+  if(this.#composition||event.isComposing)return;event.preventDefault();this.#attempt(()=>{const markdown=this.#captureMarkdownInput(event);this.#sync();if(markdown){this.#typeMarkdown(markdown,event.data!);return;}const kind=event.inputType,inputData=inputText(event);
   if(kind!=="insertText"&&!kind.startsWith("delete"))this.#boundary();
   const action=({formatBold:"bold",formatItalic:"italic",formatUnderline:"underline",formatStrikeThrough:"strike",formatSubscript:"subscript",formatSuperscript:"superscript",formatRemove:"clear-inline"} as Record<string,string>)[kind],control=this.#controls.find(item=>item.control.id===action);if(control){control.view.activate();return;}
   if(this.#selectionFormat(action))return;
@@ -722,20 +728,20 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
    if(c.model.view.selection?.kind==="document"&&this.#document){
     if(kind.startsWith("delete")){this.#replaceDocumentInput(c,"",false);return;}
     if(kind==="insertParagraph"||kind==="insertLineBreak"){this.#replaceDocumentInput(c,kind==="insertLineBreak"?"\n":"",false);return;}
-    if((kind==="insertText"||kind==="insertReplacementText")&&event.data)this.#replaceDocumentInput(c,event.data,kind==="insertText");return;
+    if((kind==="insertText"||kind==="insertReplacementText")&&inputData)this.#replaceDocumentInput(c,inputData,kind==="insertText");return;
    }
-   const gapIntent=this.#gap?gapInputIntent(c.model,kind,event.data):null;
+   const gapIntent=this.#gap?gapInputIntent(c.model,kind,inputData):null;
    if(gapIntent){this.#runGap(c,gapIntent);return;}
    if((kind==="insertParagraph"||kind==="insertLineBreak")&&isStructuralRichLanguage(c.core.richLanguageVersion())&&c.core.supportsFlowNavigation()&&selectedFlowAtom(c.model)){c.core.insertParagraphAdjacent(c.allocate("p"),kind==="insertLineBreak"?"before":"after",c.revision);return;}
    if(kind==="insertParagraph"&&this.#codeEnter(c)){paragraph=publishMarkdownInput(c.core,{text:"\n",namespace:this.#allocate("rule"),...(needsInputRuleSets(this.#inputRuleIds)?{rules:this.#inputRuleIds!,...(this.#typography?{typography:this.#typography}:{})}:{})},c.revision);return;}
    if(kind==="insertParagraph"){const range=event.getTargetRanges?.()[0],target=c.model.view.rangeEditing==="general-v1"&&range?readTarget(this.surface,range):null;paragraph=enter(c,target&&target.anchor.block!==target.focus.block?target:undefined,!!this.#inputRuleIds?.includes("autolink-v1")&&!this.#logical);return;}
    if(isStructuralRichLanguage(c.core.richLanguageVersion())&&c.core.supportsAtomEditing()&&selectedFlowAtom(c.model)){
     if(kind.startsWith("delete")){c.core.deleteAtom(c.allocate("p"),kind.includes("Backward")?"before":"after",c.revision);return;}
-    if(kind==="insertText"||kind==="insertReplacementText"){const value=event.data??"";if(value){const paragraph=c.allocate("p");if(kind==="insertText"&&c.model.view.historyGrouping==="typing-v1")c.core.replaceAtomTypingText(paragraph,value,this.#clock(),c.revision);else c.core.replaceAtomPlainText(paragraph,value,c.revision);}return;}
+    if(kind==="insertText"||kind==="insertReplacementText"){const value=inputData??"";if(value){const paragraph=c.allocate("p");if(kind==="insertText"&&c.model.view.historyGrouping==="typing-v1")c.core.replaceAtomTypingText(paragraph,value,this.#clock(),c.revision);else c.core.replaceAtomPlainText(paragraph,value,c.revision);}return;}
    }
    const s=c.model.view.selection;if(s?.kind!=="text")return;const range=event.getTargetRanges?.()[0],target=range?readTarget(this.surface,range):null;
-   if(c.model.view.rangeEditing==="general-v1"&&(kind==="insertText"||kind==="insertReplacementText"||kind==="insertLineBreak")){const value=kind==="insertLineBreak"?"\n":event.data??"",selection=target&&!isCurrentCaretTarget(s,target)?target:s,prefix=c.allocate("range");if(kind==="insertText"&&c.model.view.historyGrouping==="typing-v1")c.core.replaceGeneralRangeTypingText(selection,value,prefix,this.#clock(),c.revision);else c.core.replaceGeneralRangePlainText(selection,value,prefix,c.revision);return;}
-   if(kind==="insertText"||kind==="insertReplacementText"||kind==="insertLineBreak"){const value=kind==="insertLineBreak"?"\n":event.data??"";if(target&&!isCurrentCaretTarget(s,target))c.core.replace(target,value,c.revision);else if(kind==="insertLineBreak")c.core.hardBreak(c.revision);else if(kind==="insertText"&&c.model.view.historyGrouping==="typing-v1"&&s.anchor.block===s.focus.block&&s.anchor.offset===s.focus.offset)c.core.typeUser(value,this.#clock(),c.revision);else c.core.type(value,c.revision);return;}
+   if(c.model.view.rangeEditing==="general-v1"&&(kind==="insertText"||kind==="insertReplacementText"||kind==="insertLineBreak")){const value=kind==="insertLineBreak"?"\n":inputData??"",selection=target&&!isCurrentCaretTarget(s,target)?target:s,prefix=c.allocate("range");if(kind==="insertText"&&c.model.view.historyGrouping==="typing-v1")c.core.replaceGeneralRangeTypingText(selection,value,prefix,this.#clock(),c.revision);else c.core.replaceGeneralRangePlainText(selection,value,prefix,c.revision);return;}
+   if(kind==="insertText"||kind==="insertReplacementText"||kind==="insertLineBreak"){const value=kind==="insertLineBreak"?"\n":inputData??"";if(target&&!isCurrentCaretTarget(s,target))c.core.replace(target,value,c.revision);else if(kind==="insertLineBreak")c.core.hardBreak(c.revision);else if(kind==="insertText"&&c.model.view.historyGrouping==="typing-v1"&&s.anchor.block===s.focus.block&&s.anchor.offset===s.focus.offset)c.core.typeUser(value,this.#clock(),c.revision);else c.core.type(value,c.revision);return;}
    if(kind.startsWith("delete")){const backward=kind.includes("Backward");if(boundaryDelete(c,backward))return;if(s.anchor.block!==s.focus.block||s.anchor.offset!==s.focus.offset){if(c.model.view.rangeEditing==="general-v1")c.core.replaceGeneralRangePlainText(s,"",c.allocate("range"),c.revision);else c.core.replace(s,"",c.revision);return;}if(target&&(target.anchor.block!==target.focus.block||target.anchor.offset!==target.focus.offset)){this.#deleteInput(c,target,backward,kind);return;}
     const n=c.model.nodes.get(s.focus.block);if(!n)return;const content=text(n),offset=Number(s.focus.offset),segments=[...new Intl.Segmenter(undefined,{granularity:kind.includes("Word")?"word":"grapheme"}).segment(content)],start=backward?segments.filter(v=>v.index<offset).at(-1)?.index??0:offset,end=backward?offset:segments.find(v=>v.index>offset)?.index??content.length;
     this.#deleteInput(c,{kind:"text",anchor:{...s.focus,offset:String(start)},focus:{...s.focus,offset:String(end)}},backward,kind);

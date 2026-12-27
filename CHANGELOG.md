@@ -6,6 +6,26 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Safari (iOS autocorrect and macOS spelling corrections): accepting a
+  correction now replaces the word instead of deleting it. WebKit sends the
+  replacement in the input event's `dataTransfer` with `data` empty; the rich
+  and shared editors read only `data`, so "teh" became nothing rather than
+  "the". Both now read the replacement the way `@breditor/browser` already did.
+- iOS Safari: the first tap on an unfocused rich editor now places the caret
+  and opens the keyboard. The block drag handle used to appear while the touch
+  started, and WebKit treats content that appears then as a hover, so it
+  dropped that tap's click and focus. A hidden handle now waits for the tap's
+  click or the focus it brings; an already visible one still moves at once.
+- iOS Safari: the block drag handle and drop line now stay beside their block
+  while the on-screen keyboard is open. The keyboard pans the visual viewport,
+  often with no window scroll, and WebKit measures blocks against the visual
+  viewport but places fixed boxes against the layout viewport, so the handle
+  floated hundreds of pixels away. The handle now adds the visual viewport's
+  offset on WebKit and moves again when that viewport scrolls or resizes.
+- RC device check: the default `https` port is now 4192, and the script refuses
+  any port on the browsers' blocked-port list. On the old default, 4190, iOS
+  Safari showed only a blank page.
+
 ## 0.3.0-rc.1 - 2026-12-24
 
 The first V1 release-candidate version. It is not tagged or published yet: the

@@ -89,6 +89,14 @@ const TOUCH_SLOP=10;
 const EDGE=48,MAX_SCROLL=18;
 /** Content direction of a rendered block (its block-direction or inherited), never the chrome direction. */
 function blockIsRtl(element:HTMLElement):boolean{try{return element.ownerDocument.defaultView?.getComputedStyle(element).direction==="rtl";}catch{return false;}}
+/** WebKit measures client rects against the visual viewport but lays out fixed boxes against the layout
+ * viewport, so while the visual viewport is panned (iOS scrolls it to keep the caret above the on-screen
+ * keyboard; pinch zoom) a fixed box placed at a rect lands `visualViewport.offsetTop` too high. Other engines
+ * measure both against the layout viewport and need no correction (the same rule floating-ui applies). */
+function fixedBoxOffset(win:Window):()=>{x:number;y:number}{
+ let webKit=false;try{webKit=(win as Window&{CSS?:{supports?:(property:string,value:string)=>boolean}}).CSS?.supports?.("-webkit-backdrop-filter","none")===true;}catch{/* no CSS.supports: not WebKit */}
+ return ()=>{const viewport=webKit?win.visualViewport:null;return viewport?{x:viewport.offsetLeft,y:viewport.offsetTop}:{x:0,y:0};};
+}
 export const richBlockDragStyles=`.breditor-block-drag-handle{position:fixed;z-index:20;display:inline-flex;align-items:center;justify-content:center;width:20px;height:22px;padding:0;border:0;border-radius:4px;background:transparent;color:#6b7280;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;font:14px/1 system-ui}.breditor-block-drag[data-pointer=touch] .breditor-block-drag-handle{width:44px;height:44px;font-size:18px}@media (pointer:coarse){.breditor-block-drag-handle{width:44px;height:44px;font-size:18px}}.breditor-block-drag-handle:hover,.breditor-block-drag-handle:focus-visible,.breditor-block-drag-handle[aria-pressed=true]{background:#e5e7eb;color:#111827}.breditor-block-drag-handle[hidden]{display:none}.breditor-block-drag[data-dragging] .breditor-block-drag-handle{cursor:grabbing;pointer-events:none}.breditor-block-drop-indicator{position:fixed;z-index:19;height:0;border-top:2px solid var(--breditor-drop-color,#2563eb);pointer-events:none}.breditor-block-drop-indicator[data-state=invalid]{border-top-style:dashed;border-color:var(--breditor-drop-invalid-color,#dc2626)}.breditor-block-drop-indicator[hidden]{display:none}.breditor-block-drag-live{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}`;
 
 interface Hit {resolution:RichBlockRangeMoveResolution;target:RichBlockDropTarget|null;element:HTMLElement|null}
@@ -116,6 +124,7 @@ export function mountRichBlockDragPort(port:RichBlockDragPort,options:RichBlockD
  let active:string|null=null,disposed=false,frame:number|undefined,ownScroll:{element:Element;top:number}|undefined;
  let drag:Drag|undefined,press:Press|undefined,mode:{blocks:readonly string[];targets:readonly RichLocatedBlockDropTarget[];index:number}|undefined;
  const model=():RichPresentationModel=>port.model();
+ const fixedOffset=fixedBoxOffset(win);
  const elementFor=(block:string):HTMLElement|null=>{for(const element of surface.querySelectorAll<HTMLElement>("[data-rich-block]"))if(element.dataset["richBlock"]===block)return element;return null;};
  const announce=(message:string):void=>{live.textContent=message;};
  const readOnly=():boolean=>model().view.readOnly===true;
@@ -131,14 +140,14 @@ export function mountRichBlockDragPort(port:RichBlockDragPort,options:RichBlockD
   const element=active&&!readOnly()?elementFor(active):null;
   if(!element){if(!mode&&!drag){handle.hidden=true;active=null;}return;}
   if(!mode&&!drag&&!press&&options.label===undefined){const count=blocksFor(active!).length;handle.setAttribute("aria-label",count>1?ui.text("blockDragLabelBlocks",{count}):label);}
-  const rect=element.getBoundingClientRect(),size=handle.offsetWidth||(layer.dataset["pointer"]==="touch"?44:20);handle.hidden=false;handle.style.top=`${rect.top}px`;handle.style.left=`${blockIsRtl(element)?rect.right+4:Math.max(0,rect.left-size-4)}px`;
+  const rect=element.getBoundingClientRect(),offset=fixedOffset(),size=handle.offsetWidth||(layer.dataset["pointer"]==="touch"?44:20);handle.hidden=false;handle.style.top=`${rect.top+offset.y}px`;handle.style.left=`${(blockIsRtl(element)?rect.right+4:Math.max(0,rect.left-size-4))+offset.x}px`;
   if(mode)showTarget(mode.targets[mode.index]);
  }
  function setActive(block:string|null):void{if(drag||mode||press)return;active=block;place();}
  function hideIndicator():void{indicator.hidden=true;delete indicator.dataset["state"];delete layer.dataset["dropRejected"];}
  function showLine(element:HTMLElement,side:"before"|"after",valid:boolean):void{
-  const rect=element.getBoundingClientRect();indicator.hidden=false;indicator.dataset["state"]=valid?"valid":"invalid";
-  indicator.style.top=`${(side==="before"?rect.top:rect.bottom)-1}px`;indicator.style.left=`${rect.left}px`;indicator.style.width=`${rect.width}px`;
+  const rect=element.getBoundingClientRect(),offset=fixedOffset();indicator.hidden=false;indicator.dataset["state"]=valid?"valid":"invalid";
+  indicator.style.top=`${(side==="before"?rect.top:rect.bottom)-1+offset.y}px`;indicator.style.left=`${rect.left+offset.x}px`;indicator.style.width=`${rect.width}px`;
  }
  function showTarget(target:RichLocatedBlockDropTarget|undefined):void{const element=target&&elementFor(target.anchor);if(!target||!element){hideIndicator();return;}delete layer.dataset["dropRejected"];showLine(element,target.side,true);}
 
@@ -181,10 +190,17 @@ export function mountRichBlockDragPort(port:RichBlockDragPort,options:RichBlockD
  // Hover/focus ownership of the single floating handle. A touch or pen press on text only moves the
  // handle (passively): it never prevents scrolling, selection or the caret.
  surface.addEventListener("pointermove",event=>{if(event.pointerType==="mouse")delete layer.dataset["pointer"];if(drag||mode||press)return;const element=(event.target as Element|null)?.closest?.<HTMLElement>("[data-rich-block]");const block=element?.dataset["richBlock"];setActive(block?richHandleBlock(model(),block):null);},{signal});
- surface.addEventListener("pointerdown",event=>{if(!touchLike(event)||drag||mode||press)return;layer.dataset["pointer"]="touch";const block=(event.target as Element|null)?.closest?.<HTMLElement>("[data-rich-block]")?.dataset["richBlock"];if(block)setActive(richHandleBlock(model(),block));},{signal,passive:true});
+ // iOS WebKit treats content that becomes visible between a touch's start and its synthetic click as a
+ // hover: it then drops the click and the focus, so the first tap on an unfocused editor placed no
+ // caret. A hidden handle therefore waits for the tap's click (or the focus it brings); an already
+ // visible one just moves.
+ let touchBlock:string|null=null;
+ surface.addEventListener("pointerdown",event=>{if(!touchLike(event)||drag||mode||press)return;layer.dataset["pointer"]="touch";touchBlock=null;const block=(event.target as Element|null)?.closest?.<HTMLElement>("[data-rich-block]")?.dataset["richBlock"];if(!block)return;const target=richHandleBlock(model(),block);if(handle.hidden)touchBlock=target;else setActive(target);},{signal,passive:true});
+ surface.addEventListener("click",()=>{if(touchBlock===null)return;const block=touchBlock;touchBlock=null;setActive(block);},{signal});
+ surface.addEventListener("pointercancel",()=>{touchBlock=null;},{signal,passive:true});
  // Focus follows the caret's block; a focus that arrives before its selection is published keeps the
  // block a touch press already chose.
- surface.addEventListener("focusin",()=>{if(handle.matches(":hover"))return;const block=richSelectionBlock(model());if(block||layer.dataset["pointer"]!=="touch")setActive(block);},{signal});
+ surface.addEventListener("focusin",()=>{if(handle.matches(":hover"))return;const block=richSelectionBlock(model())??touchBlock;touchBlock=null;if(block||layer.dataset["pointer"]!=="touch")setActive(block);},{signal});
  handle.addEventListener("focus",()=>{if(!active)setActive(richSelectionBlock(model()));},{signal});
  handle.addEventListener("blur",()=>{if(mode)cancelMode(ui.text("blockDragCancelled"));},{signal});
  // The handle never starts an HTML5 drag or a long-press context menu.
@@ -328,6 +344,9 @@ export function mountRichBlockDragPort(port:RichBlockDragPort,options:RichBlockD
  let unsubscribe:()=>void=()=>{};
  try{unsubscribe=port.subscribe?.(()=>place())??unsubscribe;}catch{/* an owner without notifications still has the DOM observer */}
  win.addEventListener("resize",()=>place(),{signal});
+ // The iOS keyboard pans and shrinks the visual viewport, often with no window scroll or resize event.
+ win.visualViewport?.addEventListener("scroll",()=>place(),{signal,passive:true});
+ win.visualViewport?.addEventListener("resize",()=>place(),{signal});
 
  return {layer,handle,indicator,
   activeBlock:()=>active,
