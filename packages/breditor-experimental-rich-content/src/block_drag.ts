@@ -91,6 +91,9 @@ const EDGE=48,MAX_SCROLL=18;
 const GUTTER=64;
 /** Vertical offsets probed across the surface, nearest first, to reach a block over the margin between two blocks (CSS px). */
 const GAP_PROBES=[0,-4,4,-8,8,-12,12,-16,16,-20,20,-24,24] as const;
+/** After a layout change the handle is placed again on the next frame and once this long after (ms): an
+ * on-screen keyboard, a caret scrolled into view or content above the editor can still move the block then. */
+const SETTLE_MS=250;
 /** Content direction of a rendered block (its block-direction or inherited), never the chrome direction. */
 function blockIsRtl(element:HTMLElement):boolean{try{return element.ownerDocument.defaultView?.getComputedStyle(element).direction==="rtl";}catch{return false;}}
 /** WebKit measures client rects against the visual viewport but lays out fixed boxes against the layout
@@ -144,8 +147,34 @@ export function mountRichBlockDragPort(port:RichBlockDragPort,options:RichBlockD
   const element=active&&!readOnly()?elementFor(active):null;
   if(!element){if(!mode&&!drag){handle.hidden=true;active=null;}return;}
   if(!mode&&!drag&&!press&&options.label===undefined){const count=blocksFor(active!).length;handle.setAttribute("aria-label",count>1?ui.text("blockDragLabelBlocks",{count}):label);}
-  const rect=element.getBoundingClientRect(),offset=fixedOffset(),size=handle.offsetWidth||(layer.dataset["pointer"]==="touch"?44:20);handle.hidden=false;handle.style.top=`${rect.top+offset.y}px`;handle.style.left=`${(blockIsRtl(element)?rect.right+4:Math.max(0,rect.left-size-4))+offset.x}px`;
+  const rect=element.getBoundingClientRect(),offset=fixedOffset(),size=handle.offsetWidth||(layer.dataset["pointer"]==="touch"?44:20);
+  // A sticky toolbar or fixed header drawn over the block's top would otherwise sit under (or on top of)
+  // the handle: slide it down to the block's first uncovered line, or hide it while the block is covered.
+  // Never while a press or drag holds the handle, since hiding it would drop its pointer capture.
+  let top=rect.top;
+  if(!drag&&!press){const cover=coverBottom(element,rect);if(cover!==null){if(cover+Math.min(size,rect.height)/2>rect.bottom){handle.hidden=true;return;}top=Math.max(top,cover);}}
+  handle.hidden=false;handle.style.top=`${top+offset.y}px`;handle.style.left=`${(blockIsRtl(element)?rect.right+4:Math.max(0,rect.left-size-4))+offset.x}px`;
   if(mode)showTarget(mode.targets[mode.index]);
+ }
+ /** Bottom edge of a fixed or sticky box (the editor's sticky toolbar, a host's fixed header) drawn over
+  * the top of the block, or null when its top line is visible. */
+ function coverBottom(element:HTMLElement,rect:DOMRect):number|null{
+  if(typeof d.elementFromPoint!=="function"||rect.width<=0||rect.height<=0)return null;
+  const y=Math.max(rect.top,0)+1;if(y>=rect.bottom||y>=(win.innerHeight||Infinity))return null;
+  const over=d.elementFromPoint(rect.left+Math.min(8,rect.width/2),y);
+  if(!over||element.contains(over)||surface.contains(over)||layer.contains(over))return null;
+  for(let box:Element|null=over;box&&box!==d.body&&box!==d.documentElement;box=box.parentElement){
+   const position=win.getComputedStyle(box).position;
+   if(position==="fixed"||position==="sticky")return box.getBoundingClientRect().bottom;
+  }
+  return null;
+ }
+ /** Place now, again on the next frame and once more after SETTLE_MS (coalesced). */
+ let settleFrame:number|undefined,settleTimer:ReturnType<typeof setTimeout>|undefined;
+ function placeSoon():void{
+  place();if(disposed)return;
+  if(settleFrame===undefined)settleFrame=requestFrame(()=>{settleFrame=undefined;place();});
+  if(settleTimer!==undefined)win.clearTimeout(settleTimer);settleTimer=win.setTimeout(()=>{settleTimer=undefined;place();},SETTLE_MS);
  }
  function setActive(block:string|null):void{if(drag||mode||press)return;active=block;place();}
  function hideIndicator():void{indicator.hidden=true;delete indicator.dataset["state"];delete layer.dataset["dropRejected"];}
@@ -216,12 +245,14 @@ export function mountRichBlockDragPort(port:RichBlockDragPort,options:RichBlockD
  // caret. A hidden handle therefore waits for the tap's click (or the focus it brings); an already
  // visible one just moves.
  let touchBlock:string|null=null;
- surface.addEventListener("pointerdown",event=>{if(!touchLike(event)||drag||mode||press)return;layer.dataset["pointer"]="touch";touchBlock=null;const block=(event.target as Element|null)?.closest?.<HTMLElement>("[data-rich-block]")?.dataset["richBlock"];if(!block)return;const target=richHandleBlock(model(),block);if(handle.hidden)touchBlock=target;else setActive(target);},{signal,passive:true});
+ surface.addEventListener("pointerdown",event=>{if(!touchLike(event)||drag||mode||press)return;layer.dataset["pointer"]="touch";touchBlock=null;const block=(event.target as Element|null)?.closest?.<HTMLElement>("[data-rich-block]")?.dataset["richBlock"];if(!block)return;const target=richHandleBlock(model(),block);touchBlock=target;if(!handle.hidden)setActive(target);},{signal,passive:true});
  surface.addEventListener("click",()=>{if(touchBlock===null)return;const block=touchBlock;touchBlock=null;setActive(block);},{signal});
  surface.addEventListener("pointercancel",()=>{touchBlock=null;},{signal,passive:true});
- // Focus follows the caret's block; a focus that arrives before its selection is published keeps the
- // block a touch press already chose.
- surface.addEventListener("focusin",()=>{if(handle.matches(":hover"))return;const block=richSelectionBlock(model())??touchBlock;touchBlock=null;if(block||layer.dataset["pointer"]!=="touch")setActive(block);},{signal});
+ surface.addEventListener("focusout",()=>{touchBlock=null;},{signal});
+ // Focus follows the caret's block, except that the block a touch press chose wins: on the first tap after
+ // a load the focus can arrive while the published selection is still the old or default one (the first
+ // block), which put the handle beside a block the user never touched. The tap's click then confirms it.
+ surface.addEventListener("focusin",()=>{if(handle.matches(":hover"))return;const block=touchBlock??richSelectionBlock(model());if(block||layer.dataset["pointer"]!=="touch")setActive(block);},{signal});
  handle.addEventListener("focus",()=>{if(!active)setActive(richSelectionBlock(model()));},{signal});
  handle.addEventListener("blur",()=>{if(mode)cancelMode(ui.text("blockDragCancelled"));},{signal});
  // The handle never starts an HTML5 drag or a long-press context menu.
@@ -369,13 +400,16 @@ export function mountRichBlockDragPort(port:RichBlockDragPort,options:RichBlockD
 
  const releaseShortcut=options.editorShortcut===false?()=>{}:registerRichPresentationShortcut(surface,{id:"ui:block-move-up",group:"blocks",label:ui.text("shortcutMoveBlockUp"),keys:[{key:"ArrowUp",alt:true,shift:true}]}),
   releaseShortcutDown=options.editorShortcut===false?()=>{}:registerRichPresentationShortcut(surface,{id:"ui:block-move-down",group:"blocks",label:ui.text("shortcutMoveBlockDown"),keys:[{key:"ArrowDown",alt:true,shift:true}]});
- const observer=new win.MutationObserver(()=>place());observer.observe(surface,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["contenteditable"]});
+ const observer=new win.MutationObserver(()=>placeSoon());observer.observe(surface,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["contenteditable"]});
  let unsubscribe:()=>void=()=>{};
- try{unsubscribe=port.subscribe?.(()=>place())??unsubscribe;}catch{/* an owner without notifications still has the DOM observer */}
- win.addEventListener("resize",()=>place(),{signal});
+ try{unsubscribe=port.subscribe?.(()=>placeSoon())??unsubscribe;}catch{/* an owner without notifications still has the DOM observer */}
+ win.addEventListener("resize",()=>placeSoon(),{signal});
+ // Content above the editor that grows or shrinks moves the block with no scroll or mutation inside it.
+ const resizeObserver=typeof win.ResizeObserver==="function"?new win.ResizeObserver(()=>placeSoon()):null;
+ resizeObserver?.observe(surface);if(d.body)resizeObserver?.observe(d.body);
  // The iOS keyboard pans and shrinks the visual viewport, often with no window scroll or resize event.
- win.visualViewport?.addEventListener("scroll",()=>place(),{signal,passive:true});
- win.visualViewport?.addEventListener("resize",()=>place(),{signal});
+ win.visualViewport?.addEventListener("scroll",()=>placeSoon(),{signal,passive:true});
+ win.visualViewport?.addEventListener("resize",()=>placeSoon(),{signal});
 
  return {layer,handle,indicator,
   activeBlock:()=>active,
@@ -384,7 +418,7 @@ export function mountRichBlockDragPort(port:RichBlockDragPort,options:RichBlockD
   step:(block,direction)=>plan([block],value=>resolveRichBlockRangeStep(value,[block],direction),"keyboard",false),
   moveBlocks:(blocks,target)=>{const range=[...blocks];return plan(range,value=>resolveRichBlockRangeMove(value,range,target,policy),"keyboard",false);},
   stepBlocks:(blocks,direction)=>{const range=[...blocks];return plan(range,value=>resolveRichBlockRangeStep(value,range,direction),"keyboard",false);},
-  dispose(){if(disposed)return;disposed=true;cancelPress();stopAutoScroll();drag=undefined;mode=undefined;abort.abort();observer.disconnect();try{unsubscribe();}catch{/* owner already closed */}layer.remove();releaseShortcut();releaseShortcutDown();},
+  dispose(){if(disposed)return;disposed=true;cancelPress();stopAutoScroll();drag=undefined;mode=undefined;abort.abort();observer.disconnect();resizeObserver?.disconnect();if(settleFrame!==undefined)cancelFrame(settleFrame);if(settleTimer!==undefined)win.clearTimeout(settleTimer);try{unsubscribe();}catch{/* owner already closed */}layer.remove();releaseShortcut();releaseShortcutDown();},
  };
 }
 

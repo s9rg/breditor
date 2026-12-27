@@ -22,6 +22,19 @@ its durable formats and Wasm transport.
   viewport but places fixed boxes against the layout viewport, so the handle
   floated hundreds of pixels away. The handle now adds the visual viewport's
   offset on WebKit and moves again when that viewport scrolls or resizes.
+- Block drag handle: a block scrolled under a sticky toolbar or fixed header no
+  longer draws its handle on top of the toolbar (it covered Undo on phones). The
+  handle moves down to the block's first visible line, and hides while less
+  than half a handle of the block is uncovered.
+- Block drag handle: after typing, an on-screen keyboard or content above the
+  editor could move the block with no event the handle listened for, leaving
+  the handle beside an old position until the next scroll. The handle now
+  places itself again on the next frame and 250 ms after any layout change, and
+  when the page body or the editor resizes.
+- Block drag handle: the first tap after a page load could put the handle
+  beside the first block instead of the tapped one, because focus arrived while
+  the published selection was still the default caret. The block the touch
+  landed on now wins.
 - Chrome on Android: a long press on the block drag handle now lifts the block
   instead of selecting text. Once the drag started the handle stopped taking
   hits, so Chrome's own long press landed on the text under it, selected a

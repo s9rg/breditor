@@ -375,6 +375,49 @@ describe("touch and pen block drag",()=>{
    const other=show(false);try{expect(other.drag.handle.style.top).toBe("300px");expect(other.drag.handle.style.left).toBe("0px");}finally{other.dispose();}
   }finally{restore();}
  });
+ /** Tap a block's text with touch so the handle shows beside it. */
+ function tap(t:{element:(b:string)=>HTMLElement},block:string){
+  pe(t.element(block),"pointerdown",{pointerType:"touch",id:9});pe(t.element(block),"pointerup",{pointerType:"touch",id:9});
+  t.element(block).dispatchEvent(new MouseEvent("click",{bubbles:true}));
+ }
+ it("slides the handle below a sticky toolbar covering its block's top, and hides it while the block is covered",()=>{
+  const t=localFixture({},{selection:null});try{
+   const toolbar=document.createElement("div");toolbar.style.position="sticky";document.body.prepend(toolbar);
+   let coverBottom=0;toolbar.getBoundingClientRect=()=>({top:0,bottom:coverBottom,left:0,right:480,width:480,height:coverBottom,x:0,y:0,toJSON(){return this;}}) as DOMRect;
+   (document as {elementFromPoint?:unknown}).elementFromPoint=(_x:number,y:number)=>y<coverBottom?toolbar:t.element("b");
+   rect(t.element("b"),100,40);tap(t,"b");
+   expect(t.drag.handle.hidden).toBe(false);expect(t.drag.handle.style.top).toBe("100px");
+   // Scrolled so the toolbar covers the block's first line: the handle moves to the first visible line.
+   coverBottom=120;window.dispatchEvent(new Event("scroll"));
+   expect(t.drag.handle.hidden).toBe(false);expect(t.drag.handle.style.top).toBe("120px");
+   // Covered down to less than half a handle: hidden, but still on the block, and back once uncovered.
+   coverBottom=125;window.dispatchEvent(new Event("scroll"));
+   expect(t.drag.handle.hidden).toBe(true);expect(t.drag.activeBlock()).toBe("b");
+   coverBottom=0;window.dispatchEvent(new Event("scroll"));
+   expect(t.drag.handle.hidden).toBe(false);expect(t.drag.handle.style.top).toBe("100px");
+  }finally{t.dispose();}
+ });
+ it("places the handle again once the layout settles after a change, so it does not stay beside an old position",()=>{
+  const t=localFixture({},{selection:null});try{
+   rect(t.element("b"),300);tap(t,"b");expect(t.drag.handle.style.top).toBe("300px");
+   // The keyboard opens (a viewport change) and the browser moves the block a moment later with no further event.
+   window.dispatchEvent(new Event("resize"));rect(t.element("b"),180);
+   expect(t.drag.handle.style.top).toBe("300px");
+   vi.advanceTimersByTime(250);expect(t.drag.handle.style.top).toBe("180px");
+  }finally{t.dispose();}
+ });
+ it("puts the handle beside the tapped block on the first tap, even when focus arrives with an older selection",()=>{
+  const t=localFixture({},{selection:null});try{
+   rect(t.element("c"),200);
+   pe(t.element("c"),"pointerdown",{pointerType:"touch",id:9});pe(t.element("c"),"pointerup",{pointerType:"touch",id:9});
+   // The editor publishes its default caret in the first block before the focus event of the tap.
+   t.dom.execute({kind:"setSelection",selection:caret("a")} as never,false);
+   t.element("c").dispatchEvent(new FocusEvent("focusin",{bubbles:true}));
+   expect(t.drag.activeBlock()).toBe("c");
+   t.element("c").dispatchEvent(new MouseEvent("click",{bubbles:true}));
+   expect(t.drag.activeBlock()).toBe("c");expect(t.drag.handle.hidden).toBe(false);expect(t.drag.handle.style.top).toBe("200px");
+  }finally{t.dispose();}
+ });
  it("shared: a touch range drag is one guarded batch and touch never moves text",()=>{
   const t=sharedFixture({},{selection:span("a","b")});try{
    const target=t.element("c");rect(target,100);pointAt(target);
