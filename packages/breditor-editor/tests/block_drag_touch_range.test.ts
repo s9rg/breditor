@@ -319,6 +319,41 @@ describe("touch and pen block drag",()=>{
    pe(t.dom.surface,"pointermove",{pointerType:"mouse"});expect(t.drag.layer.dataset["pointer"]).toBeUndefined();
   }finally{t.dispose();}
  });
+ it("keeps the long press from Chrome on Android: the handle consumes the touch, and a menu or selection is refused while it lasts",()=>{
+  const t=localFixture();try{
+   capture(t.drag.handle);
+   const touch=new Event("touchstart",{bubbles:true,cancelable:true});t.drag.handle.dispatchEvent(touch);expect(touch.defaultPrevented).toBe(true);
+   const fired=(target:EventTarget,type:string)=>{const event=new Event(type,{bubbles:true,cancelable:true});target.dispatchEvent(event);return event.defaultPrevented;};
+   // Text taps elsewhere keep the browser's behaviour.
+   expect(fired(t.element("c"),"touchstart")).toBe(false);expect(fired(t.element("c"),"contextmenu")).toBe(false);
+   longPress(t,"b");
+   expect(fired(t.element("c"),"contextmenu")).toBe(true);expect(fired(t.element("c"),"selectstart")).toBe(true);
+   vi.advanceTimersByTime(400);expect(t.drag.layer.hasAttribute("data-dragging")).toBe(true);
+   expect(fired(t.dom.surface,"contextmenu")).toBe(true);expect(fired(t.dom.surface,"selectstart")).toBe(true);
+   pe(window,"pointerup",{y:10});expect(t.drag.layer.hasAttribute("data-dragging")).toBe(false);
+   expect(fired(t.dom.surface,"contextmenu")).toBe(false);expect(fired(t.dom.surface,"selectstart")).toBe(false);
+  }finally{t.dispose();}
+ });
+ it("drops at the block beside the finger in the gutter or the margin between blocks, and not once it leaves the editor's side",()=>{
+  const t=localFixture();try{
+   capture(t.drag.handle);
+   const target=t.element("c");rect(target,100);
+   t.dom.surface.getBoundingClientRect=()=>({top:0,bottom:400,left:40,right:440,width:400,height:400,x:40,y:0,toJSON(){return this;}}) as DOMRect;
+   // The gutter holds no block; across the surface at the same height there is "c".
+   // Below y 120 is the margin under "c", where only the surface is hit.
+   (document as {elementFromPoint?:unknown}).elementFromPoint=(x:number,y:number)=>x>=100&&x<=440?(y<120?target:t.dom.surface):x>=40&&x<100?t.dom.surface:document.body;
+   longPress(t,"b");vi.advanceTimersByTime(400);
+   pe(window,"pointermove",{x:600,y:115});expect(t.drag.indicator.hidden).toBe(true);
+   pe(window,"pointermove",{x:4,y:115});expect(t.drag.indicator.dataset["state"]).toBe("valid");
+   pe(window,"pointermove",{x:20,y:200});expect(t.drag.indicator.hidden).toBe(true);
+   pe(window,"pointermove",{x:20,y:126});expect(t.drag.indicator.dataset["state"]).toBe("valid");
+   pe(window,"pointerup",{x:20,y:126});
+   expect(t.commands).toEqual([{kind:"moveBlock",data:{block:"b",parent:null,before:null}}]);
+   // Released past the side, the drag cancels.
+   longPress(t,"a");vi.advanceTimersByTime(400);pe(window,"pointermove",{x:600,y:115});pe(window,"pointerup",{x:600,y:115});
+   expect(t.commands).toHaveLength(1);
+  }finally{t.dispose();}
+ });
  it("keeps the handle on its block while the iOS keyboard pans the visual viewport (WebKit only)",()=>{
   const viewport=Object.assign(new EventTarget(),{offsetTop:0,offsetLeft:0,width:400,height:700});
   const saved={css:Object.getOwnPropertyDescriptor(window,"CSS"),viewport:Object.getOwnPropertyDescriptor(window,"visualViewport")};

@@ -22,6 +22,16 @@ its durable formats and Wasm transport.
   viewport but places fixed boxes against the layout viewport, so the handle
   floated hundreds of pixels away. The handle now adds the visual viewport's
   offset on WebKit and moves again when that viewport scrolls or resizes.
+- Chrome on Android: a long press on the block drag handle now lifts the block
+  instead of selecting text. Once the drag started the handle stopped taking
+  hits, so Chrome's own long press landed on the text under it, selected a
+  word, showed the Cut/Copy/Paste menu and cancelled the pointer. The handle now
+  consumes its touch, and a menu or selection is refused while a press or touch
+  drag lasts.
+- Block drag: a drop with the pointer in the gutter beside the text (where a
+  finger dragging straight down from the handle runs) or in the margin between
+  two blocks now lands at the nearest block at that height; it used to find no
+  block and do nothing. Farther outside the editor the drag still cancels.
 - RC device check: the default `https` port is now 4192, and the script refuses
   any port on the browsers' blocked-port list. On the old default, 4190, iOS
   Safari showed only a blank page.
