@@ -9,7 +9,7 @@
 set -euo pipefail
 : "${BREDITOR_REHEARSAL_ROOMS_DIR:?}" "${BREDITOR_REHEARSAL_BACKUP_TARGET:?}"
 : "${BREDITOR_REHEARSAL_S3_ENDPOINT:?}"
-s3() { aws --endpoint-url "$BREDITOR_REHEARSAL_S3_ENDPOINT" --only-show-errors "$@"; }
+s3() { aws --endpoint-url "$BREDITOR_REHEARSAL_S3_ENDPOINT" "$@"; }
 pointer="$BREDITOR_REHEARSAL_BACKUP_TARGET/object.json"
 field() { node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))[process.argv[2]]))' "$pointer" "$1"; }
 bucket=$(field bucket); key=$(field key); size=$(field bytes); sha=$(field sha256)
@@ -19,7 +19,7 @@ if [ -n "$(ls -A "$BREDITOR_REHEARSAL_ROOMS_DIR")" ]; then
 fi
 spool=$(mktemp -d "$BREDITOR_REHEARSAL_BACKUP_TARGET/.spool.XXXXXX")
 trap 'rm -rf "$spool"' EXIT
-s3 s3 cp "s3://$bucket/$key" "$spool/rooms.tar"
+s3 s3 cp --only-show-errors "s3://$bucket/$key" "$spool/rooms.tar"
 got_size=$(stat -c %s "$spool/rooms.tar")
 got_sha=$(sha256sum "$spool/rooms.tar" | cut -d' ' -f1)
 if [ "$got_size" != "$size" ] || [ "$got_sha" != "$sha" ]; then

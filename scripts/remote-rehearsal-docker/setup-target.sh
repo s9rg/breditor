@@ -5,7 +5,7 @@
 #
 #   setup-target.sh ADDRESS
 #
-# Inputs (read-only mounts): /opt/breditor/bin (the relay built for x86_64-unknown-linux-gnu from
+# Inputs (read-only mounts): /opt/breditor/bin (the relay built for the run's architecture from
 # the commit under test), /opt/breditor/src (that commit's checkout, for the unit file) and
 # /opt/harness (these scripts). The only change to the unit is the documented one: replace
 # 10.0.0.5:8443 with the address to serve.
@@ -24,6 +24,15 @@ install -d -o root -g breditor -m 0750 /etc/breditor /etc/breditor/tls
 node /opt/harness/make-config.mjs "$address" /etc/breditor /root/rehearsal
 sed "s/10\\.0\\.0\\.5:8443/${address}:8443/" /opt/breditor/src/experiments/relay/deploy/breditor-relay.service \
   > /etc/systemd/system/breditor-relay.service
+# amd64 only (BREDITOR_REHEARSAL_ROSETTA_DROPIN=1): Docker Desktop's Rosetta reads
+# /proc/sys/vm/mmap_min_addr and translates x86-64 code at run time, which ProcSubset=pid,
+# ProtectKernelTunables=yes and MemoryDenyWriteExecute=yes forbid. This stand-in-only drop-in lifts
+# exactly those three; a real x86-64 host has no Rosetta and keeps the unit as it is.
+if [ "${BREDITOR_REHEARSAL_ROSETTA_DROPIN:-}" = 1 ]; then
+  install -d -m 0755 /etc/systemd/system/breditor-relay.service.d
+  printf '[Service]\nProcSubset=all\nProtectKernelTunables=no\nMemoryDenyWriteExecute=no\n' \
+    > /etc/systemd/system/breditor-relay.service.d/rosetta-standin.conf
+fi
 systemctl daemon-reload
 systemd-analyze verify /etc/systemd/system/breditor-relay.service
 systemctl enable --now breditor-relay
@@ -34,4 +43,4 @@ for _ in $(seq 1 120); do
   sleep 1
 done
 systemctl is-active breditor-relay
-aws --endpoint-url "$BREDITOR_REHEARSAL_S3_ENDPOINT" --only-show-errors s3 mb "s3://$BREDITOR_REHEARSAL_S3_BUCKET"
+aws --endpoint-url "$BREDITOR_REHEARSAL_S3_ENDPOINT" s3 mb "s3://$BREDITOR_REHEARSAL_S3_BUCKET"

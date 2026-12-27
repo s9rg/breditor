@@ -81,19 +81,22 @@ readiness audit, while the strict `--require-pre-rc` check still guards the tag
   Firefox and WebKit.
 - **Docker stand-in for the V1 storage restore rehearsal target.** Owner
   decision 2026-12-24: a Docker stand-in counts as the target.
-  `node scripts/remote-rehearsal-docker/run.mjs --commit SHA --out RECORD.json`
+  `node scripts/remote-rehearsal-docker/run.mjs --arch arm64|amd64 --commit SHA --out RECORD.json`
   runs the whole rehearsal from one command:
-  - builds the relay for x86_64-unknown-linux-gnu from SHA in an amd64 `rust`
+  - builds the relay for that architecture from SHA in the official `rust`
     container;
-  - boots the reference systemd unit as PID 1 in a linux/amd64 Debian
-    container (Rosetta on Apple Silicon), with the rooms directory on an ext4
-    volume;
+  - boots the reference systemd unit as PID 1 in a Debian container for that
+    platform, with the rooms directory on an ext4 volume. amd64 runs under
+    Rosetta and needs a recorded stand-in-only drop-in;
   - runs `storage-restore-rehearsal.mjs --remote` with backup and restore
     hooks that send a tar archive to MinIO through the AWS CLI and check its
     SHA-256 before the restore.
 
   Every Docker resource it creates is labelled `breditor-rehearsal=1` and
-  removed afterwards. The run itself has not happened yet. See
+  removed afterwards. Pre-freeze, the arm64 run with the unit as shipped passed
+  122 of 122 checks. The amd64 run stopped at the first room creation: the
+  decode worker's seccomp filter does not survive Rosetta. Owner decision
+  2026-12-27: the arm64 run is the evidence. See
   docs/STORAGE_RESTORE_REHEARSAL.md.
 
   Also fixed: in a privileged container, `systemd-binfmt.service` flushes the

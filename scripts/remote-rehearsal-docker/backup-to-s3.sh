@@ -11,7 +11,7 @@
 set -euo pipefail
 : "${BREDITOR_REHEARSAL_ROOMS_DIR:?}" "${BREDITOR_REHEARSAL_BACKUP_TARGET:?}"
 : "${BREDITOR_REHEARSAL_S3_ENDPOINT:?}" "${BREDITOR_REHEARSAL_S3_BUCKET:?}"
-s3() { aws --endpoint-url "$BREDITOR_REHEARSAL_S3_ENDPOINT" --only-show-errors "$@"; }
+s3() { aws --endpoint-url "$BREDITOR_REHEARSAL_S3_ENDPOINT" "$@"; }
 key="$(basename "$BREDITOR_REHEARSAL_BACKUP_TARGET")/rooms.tar"
 pointer="$BREDITOR_REHEARSAL_BACKUP_TARGET/object.json"
 mkdir -p "$BREDITOR_REHEARSAL_BACKUP_TARGET"
@@ -23,11 +23,11 @@ tar --create --numeric-owner --format=posix --file "$spool/rooms.tar" --director
 sync -f "$spool/rooms.tar"
 sha=$(sha256sum "$spool/rooms.tar" | cut -d' ' -f1)
 size=$(stat -c %s "$spool/rooms.tar")
-s3 s3 cp "$spool/rooms.tar" "s3://$BREDITOR_REHEARSAL_S3_BUCKET/$key" --metadata "sha256=$sha"
+s3 s3 cp --only-show-errors "$spool/rooms.tar" "s3://$BREDITOR_REHEARSAL_S3_BUCKET/$key" --metadata "sha256=$sha"
 
 # Read back from the object store and check before declaring the backup taken.
 remote_size=$(s3 s3api head-object --bucket "$BREDITOR_REHEARSAL_S3_BUCKET" --key "$key" --query ContentLength --output text)
-remote_sha=$(s3 s3 cp "s3://$BREDITOR_REHEARSAL_S3_BUCKET/$key" - | sha256sum | cut -d' ' -f1)
+remote_sha=$(s3 s3 cp --only-show-errors "s3://$BREDITOR_REHEARSAL_S3_BUCKET/$key" - | sha256sum | cut -d' ' -f1)
 if [ "$remote_size" != "$size" ] || [ "$remote_sha" != "$sha" ]; then
   echo "backup-to-s3: object $key read back as $remote_size bytes, sha256 $remote_sha; sent $size bytes, sha256 $sha" >&2
   exit 1

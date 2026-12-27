@@ -44,9 +44,21 @@ export const IMAGES = {
   minio: { reference: "docker.io/minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e", platform: null, use: "S3-compatible backup target (owner-approved exception)" },
 };
 
+/**
+ * Target architectures. amd64 is the V1 Linux x64 target, run under Docker Desktop's Rosetta: Rosetta
+ * reads /proc/sys/vm/mmap_min_addr and translates code at run time, which the reference unit forbids
+ * (ProcSubset=pid, ProtectKernelTunables=yes, MemoryDenyWriteExecute=yes), so that run installs the
+ * stand-in-only drop-in rosetta-standin.conf and records it. arm64 runs natively with the exact
+ * reference unit (owner decision 2026-12-27: run both).
+ */
+export const ARCHES = {
+  amd64: { platform: "linux/amd64", rustTarget: "x86_64-unknown-linux-gnu", rosettaDropIn: true },
+  arm64: { platform: "linux/arm64", rustTarget: "aarch64-unknown-linux-gnu", rosettaDropIn: false },
+};
+
 export function parseArguments(argv) {
-  const options = { keep: false, keepHostImage: false };
-  const values = { "--commit": "commit", "--out": "out", "--repo": "repo", "--build-lock": "buildLock", "--journal-entries": "journalEntries" };
+  const options = { keep: false, keepHostImage: false, arch: "amd64" };
+  const values = { "--commit": "commit", "--out": "out", "--repo": "repo", "--build-lock": "buildLock", "--journal-entries": "journalEntries", "--arch": "arch" };
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index];
     if (values[flag]) {
@@ -59,6 +71,7 @@ export function parseArguments(argv) {
   }
   if (!options.commit) throw Error("--commit SHA is required: the commit under test");
   if (!options.out || !options.out.endsWith(".json")) throw Error("--out RECORD.json is required");
+  if (!ARCHES[options.arch]) throw Error("--arch must be amd64 or arm64");
   if (options.journalEntries !== undefined && !/^[1-9][0-9]*$/u.test(options.journalEntries)) throw Error("--journal-entries must be a positive integer");
   return options;
 }
@@ -88,6 +101,8 @@ function dockerStreaming(args) {
 
 async function main() {
   const options = parseArguments(process.argv.slice(2));
+  const arch = ARCHES[options.arch];
+  const platform = arch.platform;
   const out = resolve(options.out);
   if (existsSync(out)) throw Error(`${out} exists; choose a new record path`);
   if (!existsSync(dirname(out))) throw Error(`${dirname(out)} does not exist`);
@@ -101,7 +116,9 @@ async function main() {
   const scratch = mkdtempSync(join(tmpdir(), "breditor-remote-rehearsal-"));
   const environment = {
     format: "breditor/remote-rehearsal-docker-environment", formatVersion: 1,
-    kind: "Docker stand-in for the V1 Linux x64 VM target (owner decision 2026-12-24)",
+    kind: options.arch === "amd64" ? "Docker stand-in for the V1 Linux x64 VM target (owner decision 2026-12-24), Rosetta drop-in (owner decision 2026-12-27)"
+      : "Docker stand-in, native linux/arm64 with the exact reference unit (owner decision 2026-12-27)",
+    arch: options.arch, rustTarget: arch.rustTarget,
     run, commit, startedAt: new Date().toISOString(), docker: server, images: {}, phases: {},
   };
   const phase = async (name, body) => {
@@ -136,7 +153,8 @@ async function main() {
     // ------------------------------------------------------------ pinned images
     await phase("images", () => {
       for (const [name, { reference, platform, use }] of Object.entries(IMAGES)) {
-        const platformArgs = platform ? ["--platform", platform] : [];
+        // Every pinned reference is a multi-arch index; the run's architecture picks the manifest.
+        const platformArgs = platform ? ["--platform", arch.platform] : [];
         let present = docker(["image", "inspect", ...platformArgs, reference], { allowFailure: true }) !== null;
         if (!present) {
           log(`pulling ${reference}`);
@@ -144,17 +162,17 @@ async function main() {
           present = true;
         }
         const inspect = JSON.parse(docker(["image", "inspect", ...platformArgs, reference]))[0];
-        environment.images[name] = { reference, platform: platform ?? `${inspect.Os}/${inspect.Architecture}`, architecture: inspect.Architecture, id: inspect.Id, created: inspect.Created, use };
+        environment.images[name] = { reference, platform: platform ? arch.platform : `${inspect.Os}/${inspect.Architecture}`, architecture: inspect.Architecture, id: inspect.Id, created: inspect.Created, use };
       }
     });
 
     // Docker Desktop must still translate x86-64 (Rosetta or QEMU binfmt handlers). A privileged
     // systemd container that runs systemd-binfmt.service flushes the VM's handlers; provision-host.sh
     // masks it, and this check runs again once the host has booted.
-    amd64Works("before the run");
+    if (options.arch === "amd64") amd64Works("before the run");
 
     // ------------------------------------------------------------ host image
-    hostImage = `breditor-rehearsal-host:${sha256(readFileSync(join(harness, "provision-host.sh"))).slice(0, 12)}`;
+    hostImage = `breditor-rehearsal-host-${options.arch}:${sha256(readFileSync(join(harness, "provision-host.sh"))).slice(0, 12)}`;
     await phase("host-image", () => {
       if (docker(["image", "inspect", hostImage], { allowFailure: true }) !== null) {
         log(`reusing ${hostImage}`);
@@ -162,10 +180,10 @@ async function main() {
         return;
       }
       const stage = volume("stage");
-      once(["--platform", "linux/amd64", "--network", "none", "-v", `${stage}:/out`, IMAGES.node.reference, "cp", "/usr/local/bin/node", "/out/node"], "copying Node.js");
+      once(["--platform", platform, "--network", "none", "-v", `${stage}:/out`, IMAGES.node.reference, "cp", "/usr/local/bin/node", "/out/node"], "copying Node.js");
       const provision = `${prefix}-provision`;
       created.containers.push(provision);
-      const status = dockerStreaming(["run", "--name", provision, ...labels, "--platform", "linux/amd64", "-v", `${stage}:/opt/stage:ro`,
+      const status = dockerStreaming(["run", "--name", provision, ...labels, "--platform", platform, "-v", `${stage}:/opt/stage:ro`,
         "-v", `${join(harness, "provision-host.sh")}:/provision.sh:ro`, IMAGES.debian.reference, "sh", "/provision.sh"]);
       if (status !== 0) throw Error(`provisioning the host failed with exit status ${status}`);
       docker(["commit", "--change", `LABEL ${LABEL}`, "--change", "STOPSIGNAL SIGRTMIN+3", "--change", 'CMD ["/sbin/init"]', provision, hostImage]);
@@ -175,7 +193,7 @@ async function main() {
 
     // ------------------------------------------------------------ source and build
     const src = volume("src");
-    await phase("source", () => once(["--platform", "linux/amd64", "--network", "none", "-v", `${repo}:/repo.git:ro`, "-v", `${src}:/src`, hostImage, "sh", "-c",
+    await phase("source", () => once(["--platform", platform, "--network", "none", "-v", `${repo}:/repo.git:ro`, "-v", `${src}:/src`, hostImage, "sh", "-c",
       `set -e; cd /src; git init -q; git fetch -q --depth 1 file:///repo.git ${commit}; git checkout -q --detach FETCH_HEAD; test "$(git rev-parse HEAD)" = ${commit}; test -z "$(git status --porcelain)"`],
     "checking out the commit"));
     const bin = volume("bin");
@@ -197,7 +215,7 @@ async function main() {
       }
       try {
         const cargo = volume("cargo");
-        once(["--platform", "linux/amd64", "-v", `${src}:/src:ro`, "-v", `${cargo}:/cargo`, "-v", `${bin}:/out`,
+        once(["--platform", platform, "-v", `${src}:/src:ro`, "-v", `${cargo}:/cargo`, "-v", `${bin}:/out`,
           "-e", "RUSTUP_TOOLCHAIN=1.98.0", "-e", "CARGO_INCREMENTAL=0", "-e", "CARGO_HOME=/cargo/home", "-e", "CARGO_TARGET_DIR=/cargo/target", "-w", "/src",
           IMAGES.rust.reference, "sh", "-c",
           "set -e; rustc -vV; cargo build --locked --release --features server --manifest-path experiments/relay/Cargo.toml " +
@@ -232,7 +250,7 @@ async function main() {
     const rooms = volume("rooms");
     const backup = volume("backup");
     const outDirectory = dirname(out);
-    const host = container("host", ["--platform", "linux/amd64", "--hostname", "breditor-rehearsal-host", "--privileged", "--cgroupns=private",
+    const host = container("host", ["--platform", platform, "--hostname", "breditor-rehearsal-host", "--privileged", "--cgroupns=private",
       "--tmpfs", "/run", "--tmpfs", "/run/lock", "--network", network,
       "-v", `${rooms}:/var/lib/breditor`, "-v", `${backup}:/srv/backup`, "-v", `${bin}:/opt/breditor/bin:ro`, "-v", `${src}:/opt/breditor/src:ro`,
       "-v", `${harness}:/opt/harness:ro`, "-v", `${outDirectory}:/out`, hostImage]);
@@ -240,10 +258,11 @@ async function main() {
     writeFileSync(envFile, Object.entries(s3).map(([key, value]) => `${key}=${value}\n`).join(""), { mode: 0o600 });
     const exec = (script, { allowFailure = false } = {}) => docker(["exec", "--env-file", envFile, host, "bash", "-c", script], { allowFailure });
     await new Promise(done => setTimeout(done, 5_000));
-    amd64Works("after the systemd host booted");
+    if (options.arch === "amd64") amd64Works("after the systemd host booted");
     const address = docker(["inspect", "-f", `{{(index .NetworkSettings.Networks "${network}").IPAddress}}`, host]);
     await phase("setup-target", () => {
-      const status = dockerStreaming(["exec", "--env-file", envFile, host, "/opt/harness/setup-target.sh", address]);
+      const status = dockerStreaming(["exec", "--env-file", envFile, ...(arch.rosettaDropIn ? ["-e", "BREDITOR_REHEARSAL_ROSETTA_DROPIN=1"] : []),
+        host, "/opt/harness/setup-target.sh", address]);
       if (status !== 0) throw Error(`setting up the target failed with exit status ${status}: ${exec("journalctl -u breditor-relay -o cat --no-pager | tail -20", { allowFailure: true })}`);
     });
 
@@ -271,6 +290,8 @@ async function main() {
       unit: {
         installedFrom: "experiments/relay/deploy/breditor-relay.service (10.0.0.5:8443 replaced with the container address, nothing else)",
         diffFromReference: exec("diff /opt/breditor/src/experiments/relay/deploy/breditor-relay.service /etc/systemd/system/breditor-relay.service || true"),
+        // Only on amd64: the stand-in-only drop-in Rosetta needs (empty on arm64).
+        dropIns: exec("cat /etc/systemd/system/breditor-relay.service.d/*.conf 2>/dev/null || true"),
         state: exec("systemctl show breditor-relay -p ActiveState,SubState,User,Result | tr '\\n' ' '"),
         user: exec(`ps -o user= -p ${relayPid}`),
         confinement: exec(`grep -E '^(Seccomp|NoNewPrivs|CapEff):' /proc/${relayPid}/status | tr '\\n' ' ' | tr -s '\\t ' ' '`),
@@ -291,8 +312,10 @@ async function main() {
     };
 
     // ------------------------------------------------------------ the rehearsal
-    const label = `Docker stand-in for the V1 Linux x64 VM (owner decision 2026-12-24): linux/amd64 container under Docker Desktop Rosetta, ` +
-      `reference systemd unit, ext4 rooms volume, MinIO S3-compatible backups via the AWS CLI; commit ${commit.slice(0, 12)}`;
+    const label = (options.arch === "amd64"
+      ? "Docker stand-in for the V1 Linux x64 VM (owner decision 2026-12-24): linux/amd64 container under Docker Desktop Rosetta, reference systemd unit plus the stand-in-only Rosetta drop-in (ProcSubset=all, ProtectKernelTunables=no, MemoryDenyWriteExecute=no), "
+      : "Docker stand-in, native linux/arm64 container with the exact reference systemd unit, ") +
+      `ext4 rooms volume, MinIO S3-compatible backups via the AWS CLI; commit ${commit.slice(0, 12)}`;
     const driverEnv = join(scratch, "driver.env");
     writeFileSync(driverEnv, Object.entries({
       ...s3,

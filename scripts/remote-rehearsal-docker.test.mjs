@@ -2,14 +2,16 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { environmentPath, IMAGES, parseArguments } from "./remote-rehearsal-docker/run.mjs";
+import { ARCHES, environmentPath, IMAGES, parseArguments } from "./remote-rehearsal-docker/run.mjs";
 
 const read = name => readFileSync(new URL(`./remote-rehearsal-docker/${name}`, import.meta.url), "utf8");
 
 test("arguments: the commit and a JSON record path are required", () => {
-  assert.deepEqual(parseArguments(["--commit", "abc", "--out", "r.json"]), { commit: "abc", out: "r.json", keep: false, keepHostImage: false });
+  assert.deepEqual(parseArguments(["--commit", "abc", "--out", "r.json"]), { commit: "abc", out: "r.json", keep: false, keepHostImage: false, arch: "amd64" });
   assert.deepEqual(parseArguments(["--commit", "abc", "--out", "r.json", "--build-lock", "/l", "--journal-entries", "40", "--keep", "--keep-host-image"]),
-    { commit: "abc", out: "r.json", buildLock: "/l", journalEntries: "40", keep: true, keepHostImage: true });
+    { commit: "abc", out: "r.json", buildLock: "/l", journalEntries: "40", keep: true, keepHostImage: true, arch: "amd64" });
+  assert.equal(parseArguments(["--commit", "abc", "--out", "r.json", "--arch", "arm64"]).arch, "arm64");
+  assert.throws(() => parseArguments(["--commit", "abc", "--out", "r.json", "--arch", "riscv64"]), /amd64 or arm64/u);
   assert.throws(() => parseArguments(["--out", "r.json"]), /--commit/u);
   assert.throws(() => parseArguments(["--commit", "abc"]), /--out/u);
   assert.throws(() => parseArguments(["--commit", "abc", "--out", "r.txt"]), /--out/u);
@@ -56,4 +58,14 @@ test("the target installs the reference unit with only the documented address ch
   const setup = read("setup-target.sh");
   assert.match(setup, /sed "s\/10\\\\\.0\\\\\.0\\\\\.5:8443\/\$\{address\}:8443\/" \/opt\/breditor\/src\/experiments\/relay\/deploy\/breditor-relay\.service/u);
   assert.match(setup, /systemd-analyze verify/u);
+});
+
+test("only the amd64 run gets the Rosetta drop-in, which lifts exactly three settings", () => {
+  assert.deepEqual(Object.fromEntries(Object.entries(ARCHES).map(([name, { rosettaDropIn }]) => [name, rosettaDropIn])), { amd64: true, arm64: false });
+  const setup = read("setup-target.sh");
+  const dropIn = setup.match(/printf '\[Service\]\\n(.*?)' \\/u)?.[1].split("\\n").filter(Boolean);
+  assert.deepEqual(dropIn, ["ProcSubset=all", "ProtectKernelTunables=no", "MemoryDenyWriteExecute=no"]);
+  assert.match(setup, /if \[ "\$\{BREDITOR_REHEARSAL_ROSETTA_DROPIN:-\}" = 1 \]; then/u);
+  const run = read("run.mjs");
+  assert.match(run, /arch\.rosettaDropIn \? \["-e", "BREDITOR_REHEARSAL_ROSETTA_DROPIN=1"\] : \[\]/u);
 });

@@ -1,0 +1,171 @@
+{
+  "format": "breditor/remote-rehearsal-docker-environment",
+  "formatVersion": 1,
+  "kind": "Docker stand-in for the V1 Linux x64 VM target (owner decision 2026-12-24), Rosetta drop-in (owner decision 2026-12-27)",
+  "arch": "amd64",
+  "rustTarget": "x86_64-unknown-linux-gnu",
+  "run": "df3108bb-8d8677",
+  "commit": "df3108bb4ea3ec9a8aa32163f7219d38655c0cd5",
+  "startedAt": "2026-12-27T13:46:45.359Z",
+  "docker": "29.9.2 linux/arm64",
+  "images": {
+    "debian": {
+      "reference": "docker.io/library/debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c",
+      "platform": "linux/amd64",
+      "architecture": "amd64",
+      "id": "sha256:89752e4ca018819124905ecbc6990f385c0e2aab3b7cf7ccb104d7ad3fc5ab5b",
+      "created": "2026-12-18T00:00:00Z",
+      "use": "systemd host base (provision-host.sh)"
+    },
+    "rust": {
+      "reference": "docker.io/library/rust:1.98.0-slim-bookworm@sha256:1469a27c125cb5a3aebfa4f4e4665d935b02fb72cc093b2c974b3d740e43f157",
+      "platform": "linux/amd64",
+      "architecture": "amd64",
+      "id": "sha256:af0579d28b9a7ec5251aaafcb0c0a23dcde5c97065112aae0cc3abeda42d5394",
+      "created": "2026-08-25T01:22:11.352553771Z",
+      "use": "builds the relay and the native client for x86_64-unknown-linux-gnu"
+    },
+    "node": {
+      "reference": "docker.io/library/node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e",
+      "platform": "linux/amd64",
+      "architecture": "amd64",
+      "id": "sha256:3f85f6ebae3420802287ac84c5d8f12390b5b594d1348c23940151ea59a2e3e6",
+      "created": "2026-12-19T02:45:41.565938886Z",
+      "use": "source of the Node.js binary that runs the driver in the host"
+    },
+    "minio": {
+      "reference": "docker.io/minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e",
+      "platform": "linux/arm64",
+      "architecture": "arm64",
+      "id": "sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e",
+      "created": "2025-09-07T18:44:27.080370144Z",
+      "use": "S3-compatible backup target (owner-approved exception)"
+    },
+    "host": {
+      "reference": "breditor-rehearsal-host-amd64:ae3ef5013dc6",
+      "id": "sha256:fb859636e86660188547012ccc0d5077d8215c69c980590b85c9b5e4e3c387c1",
+      "base": "debian",
+      "provision": "scripts/remote-rehearsal-docker/provision-host.sh"
+    }
+  },
+  "phases": {
+    "images": {
+      "milliseconds": 462
+    },
+    "host-image": {
+      "milliseconds": 92437
+    },
+    "source": {
+      "milliseconds": 5042
+    },
+    "build": {
+      "milliseconds": 437925
+    },
+    "setup-target": {
+      "milliseconds": 2923
+    },
+    "rehearsal": {
+      "milliseconds": 2488
+    }
+  },
+  "target": {
+    "address": "172.25.0.3",
+    "endpoint": "https://172.25.0.3:8443",
+    "kernel": "Linux 7.0.14-linuxkit x86_64",
+    "osRelease": "Debian GNU/Linux 12 (bookworm)",
+    "emulation": {
+      "rosettaMapped": true,
+      "cpuModel": "VirtualApple @ 2.50GHz",
+      "userspaceMachine": "x86_64"
+    },
+    "roomsFilesystem": {
+      "path": "/var/lib/breditor/rooms",
+      "dfT": "Filesystem     Type 1K-blocks     Used Available Use% Mounted on\n/dev/vda1      ext4 474095688 64072164 385867316  15% /var/lib/breditor",
+      "statF": "File: \"/var/lib/breditor/rooms\"\n    ID: 10639600bd15df46 Namelen: 255     Type: ext2/ext3\nBlock size: 4096       Fundamental block size: 4096\nBlocks: Total: 118523922  Free: 102505881  Available: 96466829\nInodes: Total: 30179328   Free: 29107427",
+      "mount": "/dev/vda1 /var/lib/breditor ext4 rw,relatime,discard,noauto_da_alloc 0 0",
+      "dockerVolume": "breditor-rehearsal-df3108bb-8d8677-rooms"
+    },
+    "backupFilesystem": {
+      "path": "/srv/backup",
+      "dfT": "Filesystem     Type 1K-blocks     Used Available Use% Mounted on\n/dev/vda1      ext4 474095688 64072168 385867312  15% /srv/backup",
+      "dockerVolume": "breditor-rehearsal-df3108bb-8d8677-backup"
+    },
+    "systemd": "systemd 252 (252.39-1~deb12u2)",
+    "unit": {
+      "installedFrom": "experiments/relay/deploy/breditor-relay.service (10.0.0.5:8443 replaced with the container address, nothing else)",
+      "diffFromReference": "9c9\n< # Replace 10.0.0.5:8443 with the address to serve.\n---\n> # Replace 172.25.0.3:8443 with the address to serve.\n21c21\n< ExecStart=/usr/local/bin/breditor-collab-relay serve-documents /var/lib/breditor/rooms /etc/breditor/auth.json /etc/breditor/api.json 10.0.0.5:8443 --identity /etc/breditor/identity.json --tls-cert /etc/breditor/tls/chain.pem --tls-key /etc/breditor/tls/key.pem --public --operations /etc/breditor/operations.json\n---\n> ExecStart=/usr/local/bin/breditor-collab-relay serve-documents /var/lib/breditor/rooms /etc/breditor/auth.json /etc/breditor/api.json 172.25.0.3:8443 --identity /etc/breditor/identity.json --tls-cert /etc/breditor/tls/chain.pem --tls-key /etc/breditor/tls/key.pem --public --operations /etc/breditor/operations.json",
+      "dropIns": "[Service]\nProcSubset=all\nProtectKernelTunables=no\nMemoryDenyWriteExecute=no",
+      "state": "Result=success User=breditor ActiveState=active SubState=running",
+      "user": "breditor",
+      "confinement": "CapEff: 0000000000000000 NoNewPrivs: 1 Seccomp: 0",
+      "security": "→ Overall exposure level for breditor-relay.service: 1.5 OK :-)",
+      "listening": "{\"address\":\"172.25.0.3:8443\",\"identity\":\"jwt\",\"issuer\":\"https://idp.breditor-rehearsal.test\",\"kind\":\"listening\",\"public\":true,\"rooms\":[],\"tls\":true}"
+    },
+    "relaySha256": "d618d40a8b0523616097fb515e4f2cbc695a59b7d8cc94cea4acf624f15983a1",
+    "nativeClientSha256": "d03fdb3460b3b53b48610c459ce68fae43133def7dca747b73334d22ca249cb2",
+    "relayFile": "3e 00",
+    "node": "v22.24.0",
+    "awsCli": "aws-cli/2.9.19 Python/3.11.2 Linux/7.0.14-linuxkit source/x86_64.debian.12 prompt/off",
+    "packages": {
+      "awscli": "2.9.19-1",
+      "ca-certificates": "20250419~deb12u2",
+      "coreutils": "9.1-1",
+      "git": "1:2.39.5-0+deb12u3",
+      "libstdc++6": "12.2.0-14+deb12u1",
+      "openssl": "3.0.22-1~deb12u2",
+      "procps": "2:4.0.2-3",
+      "python3": "3.11.2-1+b1",
+      "systemd": "252.39-1~deb12u2",
+      "tar": "1.34+dfsg-1.2+deb12u1"
+    },
+    "unitAfter": "Result=success NRestarts=0 ActiveState=active SubState=running",
+    "journalTail": [
+      "Started breditor-relay.service - Breditor reference document relay."
+    ]
+  },
+  "objectStore": {
+    "image": "docker.io/minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e",
+    "version": "minio version RELEASE.2025-09-07T16-13-09Z (commit-id=07c3a429bfed433e49018cb0f78a52145d4bedeb)",
+    "endpoint": "http://minio:9000",
+    "bucket": "breditor-rooms-backup",
+    "backupCommand": "/opt/harness/backup-to-s3.sh",
+    "restoreCommand": "/opt/harness/restore-from-s3.sh",
+    "objects": ""
+  },
+  "driverExitStatus": 1,
+  "record": {
+    "path": "2026-12-27-docker-standin-remote-storage-restore-rehearsal-prefreeze-amd64.json",
+    "sha256": "92d8c5cca7d998cdadf94c3f87f161ba2b68608a3dd9b1f46fa870fffc64b857",
+    "bytes": 1952,
+    "passed": false,
+    "checks": {
+      "total": 7,
+      "failed": 1
+    },
+    "objectives": null,
+    "sourceCommit": "df3108bb4ea3ec9a8aa32163f7219d38655c0cd5",
+    "sourceDirty": false
+  },
+  "finishedAt": "2026-12-27T13:55:58.029Z",
+  "cleanup": {
+    "removed": [
+      "breditor-rehearsal-df3108bb-8d8677-host",
+      "breditor-rehearsal-df3108bb-8d8677-minio",
+      "breditor-rehearsal-df3108bb-8d8677-provision",
+      "breditor-rehearsal-df3108bb-8d8677-net",
+      "breditor-rehearsal-df3108bb-8d8677-stage",
+      "breditor-rehearsal-df3108bb-8d8677-src",
+      "breditor-rehearsal-df3108bb-8d8677-bin",
+      "breditor-rehearsal-df3108bb-8d8677-minio-data",
+      "breditor-rehearsal-df3108bb-8d8677-rooms",
+      "breditor-rehearsal-df3108bb-8d8677-backup",
+      "breditor-rehearsal-host-amd64:ae3ef5013dc6"
+    ],
+    "keptImages": [
+      "docker.io/library/debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c",
+      "docker.io/library/rust:1.98.0-slim-bookworm@sha256:1469a27c125cb5a3aebfa4f4e4665d935b02fb72cc093b2c974b3d740e43f157",
+      "docker.io/library/node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e",
+      "docker.io/minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e"
+    ]
+  }
+}
