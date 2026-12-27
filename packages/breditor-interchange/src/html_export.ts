@@ -302,7 +302,13 @@ export class HtmlExport {
       // its own direction and no alignment repeats its own start right after `direction`, where only this
       // fallback is written; the email importer removes it there.
       if(this.email&&dir!==3&&style.length===2)style.push(`text-align:${dir===1?"left":"right"}`);}
-    if(typeof indent==="number"&&Number.isInteger(indent)&&indent>=0&&indent<=12)style.push(`margin-inline-start:${indent*2}em`);
+    if(typeof indent==="number"&&Number.isInteger(indent)&&indent>=0&&indent<=12){
+      // Email: a physical margin precedes the logical one, which Gmail drops; it follows the same direction
+      // as the alignment fallback (none for `auto`), and the email importer removes it.
+      const side=dir===1?"left":dir===2?"right":dir===3?undefined:this.emailDirection==="rtl"?"right":this.emailDirection==="ltr"?"left":undefined;
+      if(this.email&&side)style.push(`margin-${side}:${indent*2}em`);
+      style.push(`margin-inline-start:${indent*2}em`);
+    }
     if(typeof height==="number"&&Number.isInteger(height)&&height>=100&&height<=300)style.push(`line-height:${height}%`);
     // Email also repeats an explicit direction as `dir`, which clients that drop CSS `direction` keep.
     const dirAttribute=dir===3?' dir="auto"':this.email&&(dir===1||dir===2)?` dir="${dir===1?"ltr":"rtl"}"`:"";

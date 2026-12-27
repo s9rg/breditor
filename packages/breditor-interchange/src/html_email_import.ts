@@ -58,6 +58,11 @@ function ownStart(node:HtmlElement):void {
   if(!match||attribute(node,"dir")!==match[2]||(match[2]==="ltr")!==(match[3]==="left"))return;
   node.attrs=node.attrs.map(attr=>attr.name==="style"&&attr.namespace===undefined?{...attr,value:match[1]+(match[4]??"")}:attr);
 }
+/** Remove the physical margin the exporter writes right before an indent's `margin-inline-start` of the same size. */
+function indentFallback(node:HtmlElement):void {
+  const style=attribute(node,"style"),value=style?.replace(/(^|;)margin-(?:left|right):(\d+)em;(margin-inline-start:\2em)(?=;|$)/,"$1$3");
+  if(style!==undefined&&value!==style)setStyle(node,value!);
+}
 function setStyle(node:HtmlElement,value:string):void {
   if(!value){removeAttributes(node,["style"]);return;}
   node.attrs=node.attrs.map(attr=>attr.name==="style"&&attr.namespace===undefined?{...attr,value}:attr);
@@ -95,6 +100,7 @@ function content(root:HtmlElement):void {
     if(node.tagName==="img"&&sizedImage(node))removeAttributes(node,["style"]);
     else if(node.tagName!=="table"||!fluidTable(node))strip(node);
     ownStart(node);
+    indentFallback(node);
     // A layout table (`role="presentation"`) is written with `border="0"`: it draws no grid.
     if(node.tagName==="table"&&emailTableAttributes.every(([name,value])=>attribute(node,name)===(name==="border"&&attribute(node,"role")==="presentation"?"0":value)))removeAttributes(node,emailTableAttributes.map(([name])=>name));
   }
