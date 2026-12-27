@@ -31,6 +31,11 @@ its durable formats and Wasm transport.
   the handle beside an old position until the next scroll. The handle now
   places itself again on the next frame and 250 ms after any layout change, and
   when the page body or the editor resizes.
+- Block drag handle on phones: a scroll that started in the editor's padding,
+  beside the text, cleared the handle, so it vanished as soon as the page moved.
+  Hover tracking moved the handle for touch and pen too, and found no block
+  under the finger. Only a hovering pointer moves it now; touch and pen choose
+  the block with a tap.
 - Block drag handle: the first tap after a page load could put the handle
   beside the first block instead of the tapped one, because focus arrived while
   the published selection was still the default caret. The block the touch

@@ -239,7 +239,10 @@ export function mountRichBlockDragPort(port:RichBlockDragPort,options:RichBlockD
 
  // Hover/focus ownership of the single floating handle. A touch or pen press on text only moves the
  // handle (passively): it never prevents scrolling, selection or the caret.
- surface.addEventListener("pointermove",event=>{if(event.pointerType==="mouse")delete layer.dataset["pointer"];if(drag||mode||press)return;const element=(event.target as Element|null)?.closest?.<HTMLElement>("[data-rich-block]");const block=element?.dataset["richBlock"];setActive(block?richHandleBlock(model(),block):null);},{signal});
+ // Only a hovering pointer moves the handle here: a finger or pen moving over the editor is starting a
+ // scroll, and one that starts in the padding (no block under it) used to clear the handle, so it vanished
+ // as soon as the page moved. Touch and pen choose the block with a tap below.
+ surface.addEventListener("pointermove",event=>{if(touchLike(event))return;if(event.pointerType==="mouse")delete layer.dataset["pointer"];if(drag||mode||press)return;const element=(event.target as Element|null)?.closest?.<HTMLElement>("[data-rich-block]");const block=element?.dataset["richBlock"];setActive(block?richHandleBlock(model(),block):null);},{signal});
  // iOS WebKit treats content that becomes visible between a touch's start and its synthetic click as a
  // hover: it then drops the click and the focus, so the first tap on an unfocused editor placed no
  // caret. A hidden handle therefore waits for the tap's click (or the focus it brings); an already

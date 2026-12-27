@@ -406,6 +406,17 @@ describe("touch and pen block drag",()=>{
    vi.advanceTimersByTime(250);expect(t.drag.handle.style.top).toBe("180px");
   }finally{t.dispose();}
  });
+ it("keeps the handle on its block while a finger starts a scroll in the editor's padding",()=>{
+  const t=localFixture({},{selection:null});try{
+   rect(t.element("b"),120);tap(t,"b");expect(t.drag.activeBlock()).toBe("b");
+   // A touch scroll that starts beside the text moves over the surface itself, with no block under it.
+   pe(t.dom.surface,"pointerdown",{pointerType:"touch",id:4});pe(t.dom.surface,"pointermove",{pointerType:"touch",id:4,y:40});
+   expect(t.drag.activeBlock()).toBe("b");expect(t.drag.handle.hidden).toBe(false);
+   pe(t.dom.surface,"pointermove",{pointerType:"pen",id:5,y:40});expect(t.drag.activeBlock()).toBe("b");
+   // A mouse still hovers the handle off the editor.
+   pe(t.dom.surface,"pointermove",{pointerType:"mouse",id:1,y:40});expect(t.drag.activeBlock()).toBe(null);
+  }finally{t.dispose();}
+ });
  it("puts the handle beside the tapped block on the first tap, even when focus arrives with an older selection",()=>{
   const t=localFixture({},{selection:null});try{
    rect(t.element("c"),200);
