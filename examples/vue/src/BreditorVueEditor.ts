@@ -1,5 +1,6 @@
 import {defineComponent,h,onBeforeUnmount,onMounted,ref,watch,type PropType} from "vue";
 import {mountLocalEditor,isLocalEditorMountAbort,type LocalEditor,type LocalEditorMount,type LocalEditorOptions,type RichView} from "@breditor/editor";
+import {editorUi} from "./editor_ui.js";
 
 type RichCommandOutcome=Parameters<NonNullable<LocalEditorOptions["onChange"]>>[1];
 
@@ -38,7 +39,7 @@ export const BreditorVueEditor=defineComponent({
    const element=host.value;
    if(element===null||(mount!==null&&mount.phase!=="failed"))return;
    mount?.destroy();phase.value="starting";
-   const current=mountLocalEditor(element,{label,readOnly:props.readOnly,
+   const current=mountLocalEditor(element,{...editorUi,label,readOnly:props.readOnly,
     initial:initial!==null?{kind:"document",documentJson:initial}:{kind:"empty"},
     // The mount drops callbacks before readiness and after destroy().
     onChange:(view,outcome)=>emit("change",view,outcome),

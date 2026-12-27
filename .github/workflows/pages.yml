@@ -1,0 +1,95 @@
+{
+  "name": "Demo site (GitHub Pages)",
+  "on": {
+    "workflow_dispatch": {}
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "pages",
+    "cancel-in-progress": false
+  },
+  "env": {
+    "CARGO_TERM_COLOR": "never",
+    "CARGO_INCREMENTAL": "0"
+  },
+  "jobs": {
+    "build": {
+      "name": "Build the showcase",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 45,
+      "defaults": {
+        "run": {
+          "shell": "bash"
+        }
+      },
+      "steps": [
+        {
+          "name": "Check out the selected source",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "fetch-depth": 1
+          }
+        },
+        {
+          "name": "Install the baseline Node toolchain",
+          "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+          "with": {
+            "node-version": "22.14.0"
+          }
+        },
+        {
+          "name": "Install the paired Rust/Wasm toolchain",
+          "run": "rustup toolchain install 1.98.0 --profile minimal --target wasm32-unknown-unknown"
+        },
+        {
+          "name": "Install the wasm-bindgen CLI",
+          "run": "cargo install wasm-bindgen-cli --version 0.2.127 --locked --bin wasm-bindgen"
+        },
+        {
+          "name": "Install workspace dependencies",
+          "run": "npm ci --ignore-scripts --no-audit --no-fund"
+        },
+        {
+          "name": "Build the SDK and the showcase",
+          "run": "npm run build:showcase"
+        },
+        {
+          "name": "Build the showcase for its Pages path",
+          "run": "npm run build:example --workspace @breditor/example-showcase -- --base \"/${GITHUB_REPOSITORY#*/}/\""
+        },
+        {
+          "name": "Upload the site",
+          "uses": "actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf",
+          "with": {
+            "path": "examples/showcase/dist"
+          }
+        }
+      ],
+      "if": "${{ github.ref == 'refs/heads/main' }}"
+    },
+    "deploy": {
+      "name": "Publish to GitHub Pages",
+      "needs": "build",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 10,
+      "permissions": {
+        "pages": "write",
+        "id-token": "write"
+      },
+      "environment": {
+        "name": "github-pages",
+        "url": "${{ steps.deployment.outputs.page_url }}"
+      },
+      "steps": [
+        {
+          "name": "Deploy",
+          "id": "deployment",
+          "uses": "actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346"
+        }
+      ]
+    }
+  }
+}

@@ -1,4 +1,6 @@
 import {createLocalProfile,mountLocalEditor,isLocalEditorMountAbort,type LocalEditor,type LocalEditorMount,type LocalInitial} from "@breditor/editor";
+import {editorUi} from "./editor_ui.js";
+import "./theme.css";
 
 // A dependency-free host around `mountLocalEditor`: one mount handle per opening. The handle
 // owns cancellation, the late-owner check and serialized reopening on the same host, so this
@@ -58,7 +60,7 @@ function open():void{
 
 function mountWith(initial:LocalInitial):void{
  // Mounting right after a close() is safe: the new mount waits for the cancelled opening.
- const current=mountLocalEditor(host,{initial,label:"Document",readOnly:readOnly.checked,
+ const current=mountLocalEditor(host,{...editorUi,initial,label:"Document",readOnly:readOnly.checked,
   onChange:()=>{demo.changes+=1;changes.value=String(demo.changes);},
   onError:report});
  mount=current;

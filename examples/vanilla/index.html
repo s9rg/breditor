@@ -2,22 +2,24 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)" />
     <title>Breditor · Vanilla example</title>
   </head>
   <body>
-    <main>
-      <h1>Breditor vanilla example</h1>
-      <p>
-        Status: <output id="status" aria-live="polite">Starting</output>
-        · Changes: <output id="changes">0</output>
-      </p>
-      <p>
+    <header class="ex-header">Breditor <span>Vanilla</span></header>
+    <main class="ex-main">
+      <h1>No framework needed</h1>
+      <p class="ex-lead">Mount the editor on one element. Closing and reopening keeps the text and the Undo history.</p>
+      <div class="ex-controls">
         <label><input id="read-only" type="checkbox" /> Read-only</label>
         <button id="open" type="button">Open</button>
         <button id="close" type="button">Close</button>
         <button id="restart" type="button">Close and reopen</button>
-      </p>
+        <span class="ex-status"><output id="status" aria-live="polite">Starting</output> · Changes: <output id="changes">0</output></span>
+      </div>
       <div id="editor"></div>
     </main>
     <script type="module" src="/src/main.ts"></script>

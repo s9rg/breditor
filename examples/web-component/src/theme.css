@@ -1,0 +1,621 @@
+/*
+ * Look of the Breditor framework examples: light and dark, phone to desktop. The framework examples share this file
+ * unchanged, so each folder can be copied on its own.
+ *
+ * 1. Design tokens. 2. Page. 3. Editor chrome. 4. Document. 5. Touch, motion and contrast. 6. Icons.
+ *
+ * The SDK injects its own scoped stylesheet. The `#_` in the editor selectors matches nothing; it only lifts
+ * specificity so these rules win wherever the SDK's sheet is inserted.
+ */
+
+/* 1. Tokens ------------------------------------------------------------------------------------------------- */
+
+:root {
+  color-scheme: light dark;
+
+  /* Neutral greys, one accent. Pairs are light, dark. */
+  --ex-bg: light-dark(#ffffff, #111113);
+  --ex-bg-subtle: light-dark(#f7f7f8, #18181b);
+  --ex-bg-hover: light-dark(#f0f0f2, #232327);
+  --ex-bg-active: light-dark(#e7e7ea, #2c2c31);
+  --ex-border: light-dark(#e6e6e9, #2a2a2f);
+  --ex-border-strong: light-dark(#d4d4d8, #3b3b41);
+  --ex-text: light-dark(#18181b, #ededef);
+  --ex-text-muted: light-dark(#5f5f6a, #a1a1aa);
+  --ex-text-faint: light-dark(#71717a, #8b8b94);
+  --ex-accent: light-dark(#14805a, #3ecf8e);
+  --ex-accent-strong: light-dark(#0e6a4a, #6ee0ae);
+  --ex-accent-bg: light-dark(#e6f4ed, #133528);
+  --ex-accent-ink: light-dark(#0d5a3e, #8ce8bf);
+  --ex-on-accent: light-dark(#ffffff, #052417);
+  --ex-danger: light-dark(#c62828, #ff8a80);
+  --ex-selection: light-dark(rgb(20 128 90 / 0.18), rgb(62 207 142 / 0.28));
+  --ex-code-bg: light-dark(#f6f6f7, #17171a);
+  --ex-shadow-color: light-dark(rgb(15 15 20 / 0.08), rgb(0 0 0 / 0.5));
+  --ex-shadow-edge: light-dark(rgb(15 15 20 / 0.08), rgb(255 255 255 / 0.09));
+
+  /* Type: system stacks only (no web fonts). Six UI/body sizes, three heading sizes, three weights. */
+  --ex-font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ex-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --ex-text-xs: 12px;
+  --ex-text-sm: 13px;
+  --ex-text-ui: 14px;
+  --ex-text-body: 17px;
+  --ex-text-h3: 20px;
+  --ex-text-h2: 25px;
+  --ex-text-h1: 36px;
+  --ex-leading: 1.65;
+  --ex-weight-regular: 400;
+  --ex-weight-medium: 500;
+  --ex-weight-bold: 650;
+
+  /* Spacing on a 4 px base. */
+  --ex-space-1: 2px;
+  --ex-space-2: 4px;
+  --ex-space-3: 6px;
+  --ex-space-4: 8px;
+  --ex-space-5: 12px;
+  --ex-space-6: 16px;
+  --ex-space-7: 24px;
+  --ex-space-8: 32px;
+  --ex-space-9: 48px;
+  --ex-space-10: 64px;
+
+  /* Radii and elevation: one recipe for every floating surface. */
+  --ex-radius-sm: 4px;
+  --ex-radius-md: 6px;
+  --ex-radius-lg: 10px;
+  --ex-radius-xl: 14px;
+  --ex-shadow-pop: 0 0 0 1px var(--ex-shadow-edge), 0 4px 12px var(--ex-shadow-color), 0 16px 40px var(--ex-shadow-color);
+  --ex-focus: 0 0 0 2px var(--ex-bg), 0 0 0 4px var(--ex-accent);
+
+  /* Motion. */
+  --ex-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ex-fast: 120ms;
+  --ex-pop: 140ms;
+
+  /* Layout. */
+  --ex-header-height: 56px;
+  --ex-measure: 880px;
+  --ex-gutter: 24px;
+}
+
+/* 2. Page --------------------------------------------------------------------------------------------------- */
+
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--ex-bg-subtle); -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--ex-bg-subtle);
+  color: var(--ex-text);
+  font: var(--ex-weight-regular) var(--ex-text-ui) / 1.5 var(--ex-font);
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: var(--ex-selection); }
+:focus-visible { outline: none; box-shadow: var(--ex-focus); }
+
+.ex-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: calc(var(--ex-header-height) + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right), calc((100% - var(--ex-measure)) / 2)) 0 max(16px, env(safe-area-inset-left), calc((100% - var(--ex-measure)) / 2));
+  border-bottom: 1px solid var(--ex-border);
+  background: var(--ex-bg);
+  font-size: 15px;
+  font-weight: var(--ex-weight-bold);
+  letter-spacing: -0.01em;
+}
+.ex-header::before {
+  content: "B" / "";
+  display: grid;
+  place-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--ex-text);
+  color: var(--ex-bg);
+  font-size: 14px;
+}
+.ex-header span {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--ex-accent-bg);
+  color: var(--ex-accent-ink);
+  font-size: var(--ex-text-xs);
+  font-weight: var(--ex-weight-medium);
+  letter-spacing: 0;
+}
+
+.ex-main {
+  max-width: calc(var(--ex-measure) + 32px);
+  margin: 0 auto;
+  padding: clamp(24px, 6vw, 48px) max(16px, env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.ex-main > h1 { margin: 0; font-size: clamp(26px, 5vw, 34px); font-weight: var(--ex-weight-bold); line-height: 1.15; letter-spacing: -0.025em; }
+.ex-lead { max-width: 60ch; margin: 10px 0 0; color: var(--ex-text-muted); font-size: 16px; }
+
+.ex-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 24px 0 16px; }
+.ex-controls button, .breditor-vue-editor [role="alert"] button {
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--ex-border-strong);
+  border-radius: 9px;
+  background: var(--ex-bg);
+  color: var(--ex-text);
+  font: var(--ex-weight-medium) var(--ex-text-ui) / 1 var(--ex-font);
+  cursor: pointer;
+  transition: background-color var(--ex-fast) var(--ex-ease);
+}
+.ex-controls button:hover:not(:disabled) { background: var(--ex-bg-hover); }
+.ex-controls button:disabled { opacity: 0.45; cursor: default; }
+.ex-controls label { display: inline-flex; align-items: center; gap: 9px; min-height: 36px; padding-inline: 4px 8px; font-weight: var(--ex-weight-medium); cursor: pointer; }
+.ex-controls input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--ex-text-faint);
+  cursor: pointer;
+  transition: background-color var(--ex-fast) var(--ex-ease);
+}
+.ex-controls input[type="checkbox"]::before {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform var(--ex-fast) var(--ex-ease);
+}
+.ex-controls input[type="checkbox"]:checked { background: light-dark(#14805a, #1f9d6b); }
+.ex-controls input[type="checkbox"]:checked::before { transform: translateX(16px); }
+.ex-status { margin-inline-start: auto; color: var(--ex-text-muted); font-size: var(--ex-text-sm); font-variant-numeric: tabular-nums; }
+.ex-status::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 8px; border-radius: 50%; background: var(--ex-accent); vertical-align: 1px; }
+
+.ex-slot { min-height: 72px; margin-top: 16px; }
+.ex-slot:empty { display: grid; place-content: center; border: 1.5px dashed var(--ex-border-strong); border-radius: var(--ex-radius-xl); color: var(--ex-text-muted); }
+.ex-slot:empty::before { content: attr(aria-label) " is empty"; }
+
+breditor-editor { display: block; min-width: 0; }
+
+/* 3. Editor chrome ------------------------------------------------------------------------------------------ */
+
+:is([data-breditor-rich], #_) [hidden] { display: none !important; }
+:is([data-breditor-rich], #_) {
+  max-width: none;
+  margin: 0;
+  border: 1px solid var(--ex-border);
+  border-radius: var(--ex-radius-xl);
+  background: var(--ex-bg);
+  color: var(--ex-text);
+  font: var(--ex-weight-regular) var(--ex-text-ui) / 1.4 var(--ex-font);
+  box-shadow: 0 1px 2px var(--ex-shadow-color), 0 12px 32px -16px var(--ex-shadow-color);
+}
+:is([data-breditor-rich], #_):focus-within { border-color: color-mix(in srgb, var(--ex-accent) 55%, var(--ex-border)); }
+:is([data-breditor-rich], #_) .breditor-rich-toolbar {
+  position: sticky;
+  top: calc(var(--ex-header-height) + env(safe-area-inset-top));
+  z-index: 30;
+  display: block;
+  padding: 6px 8px;
+  border: 0;
+  border-bottom: 1px solid var(--ex-border);
+  border-radius: calc(var(--ex-radius-xl) - 1px) calc(var(--ex-radius-xl) - 1px) 0 0;
+  background: var(--ex-bg);
+}
+:is([data-breditor-rich], #_) .breditor-toolbar-row { align-items: center; gap: 2px; }
+:is([data-breditor-rich], #_) .breditor-toolbar-separator { align-self: center; width: 1px; height: 20px; min-height: 0; margin: 0 6px; background: var(--ex-border); }
+:is([data-breditor-rich], #_) .breditor-rich-status { position: absolute !important; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Every chrome button: ghost by default, tinted when pressed. */
+:is([data-breditor-rich], #_) :is(.breditor-rich-toolbar, [data-breditor-context-ui]) :is(button, summary),
+:is([data-breditor-rich], #_) [data-breditor-block-toolbar-button] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ex-space-4);
+  min-width: 32px;
+  height: 32px;
+  padding: 0 var(--ex-space-3);
+  border: 0;
+  border-radius: var(--ex-radius-md);
+  background: transparent;
+  color: var(--ex-text-muted);
+  font: var(--ex-weight-medium) var(--ex-text-ui) / 1 var(--ex-font);
+  white-space: nowrap;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--ex-fast) var(--ex-ease), color var(--ex-fast) var(--ex-ease);
+}
+:is([data-breditor-rich], #_) summary::-webkit-details-marker { display: none; }
+:is([data-breditor-rich], #_) summary::marker { content: ""; }
+:is([data-breditor-rich], #_) :is(.breditor-rich-toolbar, [data-breditor-context-ui]) :is(button, summary):hover:not(:disabled, [aria-disabled="true"]),
+:is([data-breditor-rich], #_) details.breditor-inline-control[open] > summary,
+:is([data-breditor-rich], #_) [aria-expanded="true"]:is(button) {
+  background: var(--ex-bg-hover);
+  color: var(--ex-text);
+}
+:is([data-breditor-rich], #_) :is(.breditor-rich-toolbar, [data-breditor-context-ui]) :is(button, summary)[aria-pressed="true"],
+:is([data-breditor-rich], #_) :is(.breditor-rich-toolbar, [data-breditor-context-ui]) button[data-breditor-group-state="active"]:not([data-breditor-toolbar-group-button="blocks"]) {
+  background: var(--ex-accent-bg);
+  color: var(--ex-accent-ink);
+}
+:is([data-breditor-rich], #_) :is(.breditor-rich-toolbar, [data-breditor-context-ui]) :is(button, summary)[aria-pressed="mixed"] {
+  background: linear-gradient(135deg, var(--ex-accent-bg) 50%, transparent 50%);
+  color: var(--ex-accent-ink);
+}
+:is([data-breditor-rich], #_) [data-breditor-group-state="mixed"] { border-style: none; }
+:is([data-breditor-rich], #_) :is(.breditor-rich-toolbar, [data-breditor-context-ui]) :is(button:disabled, [aria-disabled="true"]) {
+  opacity: 0.36;
+  cursor: default;
+}
+:is([data-breditor-rich], #_) :is(button, summary, input, select, textarea):focus-visible { outline: none; box-shadow: var(--ex-focus); }
+
+/* Icons: drawn by ::before wherever the icon list below sets --ex-icon (and `content`). */
+:is([data-breditor-rich], #_) :is(button, summary)::before,
+:is([data-breditor-rich], #_) [data-breditor-shortcut-help] [data-close]::before {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  background: currentColor;
+  -webkit-mask: var(--ex-icon) center / 20px 20px no-repeat;
+  mask: var(--ex-icon) center / 20px 20px no-repeat;
+}
+
+/* Dropdown groups and overflow. */
+:is([data-breditor-rich], #_) .breditor-toolbar-row > .breditor-toolbar-group > button[data-breditor-toolbar-group-button],
+:is([data-breditor-rich], #_) .breditor-toolbar-row > .breditor-toolbar-overflow > button[data-breditor-toolbar-more] { font-size: 0; gap: 0; }
+:is([data-breditor-rich], #_) .breditor-toolbar-row > .breditor-toolbar-group > [data-breditor-toolbar-group-button] { padding-inline-end: 2px; }
+:is([data-breditor-rich], #_) [data-breditor-toolbar-group-button]::after {
+  content: "";
+  width: 12px;
+  height: 12px;
+  margin-inline-start: 1px;
+  background: currentColor;
+  opacity: 0.7;
+  -webkit-mask: var(--ex-chevron) center / 12px 12px no-repeat;
+  mask: var(--ex-chevron) center / 12px 12px no-repeat;
+}
+:is([data-breditor-rich], #_) [data-breditor-toolbar-more]::after { content: none; }
+
+/* Popups: group menus, overflow, and every open form. One shadow, one radius, one motion. */
+:is([data-breditor-rich], #_) .breditor-rich-toolbar .breditor-toolbar-popup {
+  gap: var(--ex-space-1);
+  min-width: 220px;
+  max-height: min(70vh, 520px);
+  overflow: auto;
+  margin-top: var(--ex-space-3);
+  padding: var(--ex-space-3);
+  border: 0;
+  border-radius: var(--ex-radius-lg);
+  background: var(--ex-bg);
+  color: var(--ex-text);
+  box-shadow: var(--ex-shadow-pop);
+  animation: ex-pop var(--ex-pop) var(--ex-ease);
+}
+:is([data-breditor-rich], #_) .breditor-rich-toolbar .breditor-toolbar-popup .breditor-toolbar-popup {
+  margin: var(--ex-space-1) 0 var(--ex-space-2) var(--ex-space-5);
+  padding: 0;
+  box-shadow: none;
+  animation: none;
+}
+:is([data-breditor-rich], #_) .breditor-toolbar-popup > .breditor-toolbar-separator,
+:is([data-breditor-rich], #_) [data-breditor-context-ui="menu"] .breditor-toolbar-separator {
+  width: auto;
+  height: 1px;
+  margin: var(--ex-space-2) var(--ex-space-3);
+}
+:is([data-breditor-rich], #_) :is(.breditor-toolbar-popup, [data-breditor-context-ui="menu"]) .breditor-inline-control { display: flex; flex-direction: column; align-items: stretch; }
+:is([data-breditor-rich], #_) :is(.breditor-toolbar-popup, [data-breditor-context-ui="menu"]) :is(.breditor-inline-control > button, .breditor-inline-control > summary, .breditor-toolbar-group > button) {
+  flex: none;
+  justify-content: flex-start;
+  width: 100%;
+  height: 34px;
+  padding: 0 var(--ex-space-4);
+  color: var(--ex-text);
+  font-size: var(--ex-text-ui);
+  font-weight: var(--ex-weight-regular);
+  text-align: start;
+}
+:is([data-breditor-rich], #_) :is(.breditor-toolbar-popup, [data-breditor-context-ui="menu"]) :is(.breditor-inline-control > button, .breditor-inline-control > summary, .breditor-toolbar-group > button)::before { color: var(--ex-text-muted); }
+:is([data-breditor-rich], #_) :is(.breditor-toolbar-popup, [data-breditor-context-ui="menu"]) .breditor-toolbar-group > button { font-size: var(--ex-text-ui); gap: var(--ex-space-4); }
+:is([data-breditor-rich], #_) :is(.breditor-toolbar-popup, [data-breditor-context-ui="menu"]) [data-breditor-toolbar-group-button]::after { margin-inline-start: auto; }
+
+/* Forms (Link, code language, …) open as anchored popovers instead of pushing the toolbar open. */
+:is([data-breditor-rich], #_) details.breditor-inline-control {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+/* The SDK lets an open form grow to the full row (flex: 1 1 100%); as a popover it keeps its button's size. */
+:is([data-breditor-rich], #_) .breditor-toolbar-row > details.breditor-inline-control[open],
+:is([data-breditor-rich], #_) [data-breditor-context-ui] > details.breditor-inline-control[open] { flex: none; }
+:is([data-breditor-rich], #_) details.breditor-inline-control[open] > :not(summary) { margin-top: 0; }
+:is([data-breditor-rich], #_) details.breditor-inline-control[open]::details-content {
+  position: absolute;
+  top: calc(100% + var(--ex-space-3));
+  inset-inline-start: 0;
+  z-index: 50;
+  min-width: 280px;
+  padding: var(--ex-space-5);
+  border-radius: var(--ex-radius-lg);
+  background: var(--ex-bg);
+  color: var(--ex-text);
+  box-shadow: var(--ex-shadow-pop);
+  animation: ex-pop var(--ex-pop) var(--ex-ease);
+}
+/* Inside a popup or menu, a form simply expands in place. */
+:is([data-breditor-rich], #_) :is(.breditor-toolbar-popup, [data-breditor-context-ui="menu"]) details.breditor-inline-control[open]::details-content {
+  position: static;
+  min-width: 0;
+  padding: var(--ex-space-3) var(--ex-space-4) var(--ex-space-4);
+  box-shadow: none;
+  animation: none;
+}
+/* Forms near the right edge open towards the left. */
+:is([data-breditor-rich], #_) .breditor-toolbar-row > details.breditor-inline-control:nth-last-child(-n + 8)[open]::details-content,
+:is([data-breditor-rich], #_) [data-breditor-context-ui="selection-toolbar"] > details.breditor-inline-control:nth-last-child(-n + 4)[open]::details-content {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+:is([data-breditor-rich], #_) details.breditor-inline-control label {
+  display: grid;
+  gap: var(--ex-space-2);
+  margin: 0 0 var(--ex-space-5);
+  color: var(--ex-text-muted);
+  font-size: var(--ex-text-xs);
+  font-weight: var(--ex-weight-medium);
+}
+:is([data-breditor-rich], #_) details.breditor-inline-control :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 var(--ex-space-4);
+  border: 1px solid var(--ex-border-strong);
+  border-radius: var(--ex-radius-md);
+  background: var(--ex-bg);
+  color: var(--ex-text);
+  font: var(--ex-text-ui) / 1.2 var(--ex-font);
+  transition: border-color var(--ex-fast) var(--ex-ease), box-shadow var(--ex-fast) var(--ex-ease);
+}
+:is([data-breditor-rich], #_) details.breditor-inline-control select { max-width: none; padding-inline-end: var(--ex-space-6); }
+:is([data-breditor-rich], #_) details.breditor-inline-control textarea { height: auto; padding: var(--ex-space-3) var(--ex-space-4); }
+:is([data-breditor-rich], #_) details.breditor-inline-control :is(input, select, textarea):focus-visible {
+  border-color: var(--ex-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ex-accent) 22%, transparent);
+}
+/* The form's Apply button: the one solid button in the chrome. */
+:is([data-breditor-rich], #_) details.breditor-inline-control > button[data-rich-action] {
+  width: 100%;
+  height: 34px;
+  justify-content: center;
+  background: var(--ex-text);
+  color: var(--ex-bg);
+  font-size: var(--ex-text-sm);
+}
+:is([data-breditor-rich], #_) details.breditor-inline-control > button[data-rich-action]:hover:not(:disabled) { background: var(--ex-accent); color: var(--ex-on-accent); }
+:is([data-breditor-rich], #_) details.breditor-inline-control > button[data-rich-action]::before { content: none; }
+:is([data-breditor-rich], #_) details.breditor-inline-control > small {
+  display: block;
+  margin-top: var(--ex-space-4);
+  color: var(--ex-text-muted);
+  font-size: var(--ex-text-xs);
+  line-height: 1.45;
+}
+:is([data-breditor-rich], #_) .breditor-control-panel { min-width: 0; }
+
+/* In the row a control shows only its icon; its label stays as the accessible name. */
+:is([data-breditor-rich], #_) :is(.breditor-toolbar-row > [data-rich-control] > button, .breditor-toolbar-row > [data-rich-control] > summary, [data-breditor-toolbar-more]) { font-size: 0; letter-spacing: 0; }
+:is([data-breditor-rich], #_) :is([data-rich-control] > button:only-child, [data-rich-control] > summary, [data-breditor-toolbar-group-button], [data-breditor-toolbar-more])::before { content: ""; }
+
+/* 4. Document ----------------------------------------------------------------------------------------------- */
+
+:is([data-breditor-rich], #_) .breditor-rich-surface {
+  min-height: clamp(260px, 45vh, 420px);
+  padding: 28px clamp(18px, 5vw, 40px) 40px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ex-text);
+  font: var(--ex-weight-regular) var(--ex-text-body) / var(--ex-leading) var(--ex-font);
+  caret-color: var(--ex-accent);
+  overflow-wrap: break-word;
+}
+:is([data-breditor-rich], #_) .breditor-rich-surface:focus { box-shadow: none; }
+:is([data-breditor-rich], #_) .breditor-rich-surface > :first-child { margin-top: 0; }
+:is([data-breditor-rich], #_) .breditor-rich-surface p { margin: 0.55em 0; }
+:is([data-breditor-rich], #_) .breditor-rich-surface :is(h1, h2, h3, h4, h5, h6) { color: var(--ex-text); font-weight: var(--ex-weight-bold); }
+:is([data-breditor-rich], #_) .breditor-rich-surface h1 { margin: 0 0 0.45em; font-size: var(--ex-text-h1); line-height: 1.15; letter-spacing: -0.025em; }
+:is([data-breditor-rich], #_) .breditor-rich-surface h2 { margin: 1.7em 0 0.45em; font-size: var(--ex-text-h2); line-height: 1.25; letter-spacing: -0.015em; }
+:is([data-breditor-rich], #_) .breditor-rich-surface h3 { margin: 1.5em 0 0.4em; font-size: var(--ex-text-h3); line-height: 1.35; letter-spacing: -0.01em; }
+:is([data-breditor-rich], #_) .breditor-rich-surface :is(h4, h5, h6) { margin: 1.4em 0 0.35em; font-size: 1em; }
+
+:is([data-breditor-rich], #_) .breditor-rich-surface :is(ul, ol) { margin: 0.55em 0; padding-inline-start: 1.6em; }
+:is([data-breditor-rich], #_) .breditor-rich-surface li { margin: 0.2em 0; padding-inline-start: 0.2em; }
+:is([data-breditor-rich], #_) .breditor-rich-surface li > p { margin: 0; }
+:is([data-breditor-rich], #_) .breditor-rich-surface li::marker { color: var(--ex-text-faint); }
+:is([data-breditor-rich], #_) .breditor-rich-surface ol > li::marker { font-variant-numeric: tabular-nums; }
+:is([data-breditor-rich], #_) .breditor-rich-surface :not(pre) > code,
+:is([data-breditor-rich], #_) .breditor-rich-surface .breditor-inline-code {
+  padding: 0.1em 0.3em;
+  border: 1px solid var(--ex-border);
+  border-radius: var(--ex-radius-sm);
+  background: var(--ex-bg-subtle);
+  font-family: var(--ex-font-mono);
+  font-size: 0.86em;
+}
+
+:is([data-breditor-rich], #_) .breditor-rich-surface a {
+  color: var(--ex-accent-strong);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, var(--ex-accent) 45%, transparent);
+}
+:is([data-breditor-rich], #_) .breditor-rich-surface a:hover { text-decoration-color: currentColor; }
+:is([data-breditor-rich], #_) .breditor-rich-surface table {
+  width: auto;
+  margin: 1.2em 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--ex-border);
+  border-radius: var(--ex-radius-lg);
+  overflow: hidden;
+  font-size: 0.94em;
+}
+:is([data-breditor-rich], #_) .breditor-rich-surface :is(td, th) {
+  min-width: 80px;
+  padding: var(--ex-space-4) var(--ex-space-5);
+  border: 0;
+  border-inline-end: 1px solid var(--ex-border);
+  border-bottom: 1px solid var(--ex-border);
+  text-align: start;
+  vertical-align: top;
+}
+:is([data-breditor-rich], #_) .breditor-rich-surface tr > :last-child { border-inline-end: 0; }
+:is([data-breditor-rich], #_) .breditor-rich-surface tr:last-child > * { border-bottom: 0; }
+:is([data-breditor-rich], #_) .breditor-rich-surface th { background: var(--ex-bg-subtle); font-weight: var(--ex-weight-bold); }
+:is([data-breditor-rich], #_) .breditor-rich-surface :is(td, th) p { margin: 0; }
+:is([data-breditor-rich], #_) .breditor-rich-surface caption[data-rich-table-caption] { padding-top: var(--ex-space-4); color: var(--ex-text-muted); font-size: var(--ex-text-sm); }
+/* The SDK's per-cell selection button: an overlay in the cell corner, shown on hover or keyboard focus so it never
+ * squeezes the cell text. Touch screens skip it (cell text stays editable; selection still works from the keyboard). */
+:is([data-breditor-rich], #_) .breditor-rich-surface :is(td, th) { position: relative; }
+:is([data-breditor-rich], #_) .breditor-rich-surface button[data-select-cell] {
+  position: absolute;
+  top: 6px;
+  inset-inline-end: 6px;
+  min-width: 0;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: var(--ex-radius-sm);
+  background: var(--ex-bg-active);
+  color: var(--ex-text-muted);
+  font: var(--ex-weight-medium) 11px / 1.4 var(--ex-font);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--ex-fast) var(--ex-ease);
+}
+:is([data-breditor-rich], #_) .breditor-rich-surface :is(td, th):hover > button[data-select-cell],
+:is([data-breditor-rich], #_) .breditor-rich-surface button[data-select-cell]:focus-visible { opacity: 1; pointer-events: auto; }
+@media (hover: none) { :is([data-breditor-rich], #_) .breditor-rich-surface button[data-select-cell]:not(:focus-visible) { display: none; } }
+:is([data-breditor-rich], #_) .breditor-rich-surface [data-selected] { box-shadow: inset 0 0 0 2px var(--ex-accent); background: var(--ex-accent-bg); }
+:is([data-breditor-rich], #_) .breditor-rich-surface [data-source-cell] + [data-source-cell] { border-top: 1px dashed var(--ex-border-strong); }
+
+:is([data-breditor-rich], #_) .breditor-rich-surface [data-node-selected] { outline: 2px solid var(--ex-accent); outline-offset: 3px; border-radius: var(--ex-radius-md); }
+
+:is([data-breditor-rich], #_) .breditor-rich-surface figure {
+  margin: 1.8em 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+:is([data-breditor-rich], #_) .breditor-rich-surface figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--ex-radius-xl);
+  background: var(--ex-bg-subtle);
+}
+:is([data-breditor-rich], #_) .breditor-rich-surface figure { position: relative; }
+/* The SDK's "Select image" button: a quiet pill on the image, shown on hover or keyboard focus. */
+:is([data-breditor-rich], #_) .breditor-rich-surface button[data-select-node] {
+  position: absolute;
+  top: var(--ex-space-5);
+  inset-inline-end: var(--ex-space-5);
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(17 17 19 / 0.72);
+  color: #fafafa;
+  font: var(--ex-weight-medium) var(--ex-text-xs) / 1.4 var(--ex-font);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--ex-fast) var(--ex-ease);
+}
+:is([data-breditor-rich], #_) .breditor-rich-surface figure:hover button[data-select-node],
+:is([data-breditor-rich], #_) .breditor-rich-surface button[data-select-node]:focus-visible { opacity: 1; }
+@media (hover: none) { :is([data-breditor-rich], #_) .breditor-rich-surface button[data-select-node] { opacity: 1; } }
+:is([data-breditor-rich], #_) .breditor-rich-surface figcaption {
+  margin-top: var(--ex-space-4);
+  color: var(--ex-text-muted);
+  font-size: var(--ex-text-ui);
+  text-align: center;
+}
+:is([data-breditor-rich], #_) .breditor-rich-surface :is(mark, .breditor-inline-highlight) { border-radius: 3px; background: #fde68a; color: #18181b; }
+
+/* 5. Touch, motion and contrast ----------------------------------------------------------------------------- */
+
+@media (max-width: 640px) {
+  .ex-status { flex-basis: 100%; margin-inline-start: 4px; }
+}
+@media (pointer: coarse) {
+  .ex-controls button { height: 44px; }
+  .ex-controls label { min-height: 44px; }
+  :is([data-breditor-rich], #_) .breditor-rich-toolbar { padding: 2px 4px; }
+  :is([data-breditor-rich], #_) .breditor-toolbar-separator { margin: 0 2px; }
+  :is([data-breditor-rich], #_) .breditor-rich-toolbar :is(button, summary) { min-width: 44px; height: 44px; }
+  :is([data-breditor-rich], #_) :is(.breditor-toolbar-popup, [data-breditor-context-ui="menu"]) :is(.breditor-inline-control > button, .breditor-inline-control > summary, .breditor-toolbar-group > button) { height: 44px; }
+  :is([data-breditor-rich], #_) details.breditor-inline-control > button[data-rich-action] { height: 44px; }
+  /* 16px keeps iOS Safari from zooming the page when a field takes focus. */
+  :is([data-breditor-rich], #_) details.breditor-inline-control :is(input:not([type="checkbox"], [type="radio"]), select) { height: 44px; font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
+@media (forced-colors: active) {
+  :is([data-breditor-rich], #_) :is(button, summary)::before { background: ButtonText; }
+  :is([data-breditor-rich], #_) [aria-pressed="true"] { outline: 2px solid Highlight; }
+  :focus-visible { outline: 2px solid Highlight; }
+  .ex-controls input[type="checkbox"] { border: 1px solid ButtonText; }
+}
+
+/* 6. Icons (from the showcase's own set) -------------------------------------------------------------------- */
+
+:is([data-breditor-rich], #_) [data-rich-control="undo"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M7.5%204.75%204%208.25l3.5%203.5%22%2F%3E%3Cpath%20d%3D%22M4.5%208.25h7.25a4.25%204.25%200%200%201%200%208.5H10%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="redo"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m12.5%204.75%203.5%203.5-3.5%203.5%22%2F%3E%3Cpath%20d%3D%22M15.5%208.25H8.25a4.25%204.25%200%200%200%200%208.5H10%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="paragraph"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M5%205.75V4h10v1.75%22%2F%3E%3Cpath%20d%3D%22M10%204v12%22%2F%3E%3Cpath%20d%3D%22M7.75%2016h4.5%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="heading"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%205v10M9.5%205v10M3%2010h6.5%22%2F%3E%3Cpath%20d%3D%22M13%208.25a1.9%201.9%200%200%201%203.75.4c0%20.85-.55%201.45-1.3%202.2L13%2013.5V15h4%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="bold"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M6%204h4.75a3%203%200%200%201%200%206H6z%22%2F%3E%3Cpath%20d%3D%22M6%2010h5.5a3%203%200%200%201%200%206H6z%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="italic"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M9%204h6M5%2016h6M12%204%208%2016%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="underline"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M6%203.5v5.75a4%204%200%200%200%208%200V3.5%22%2F%3E%3Cpath%20d%3D%22M5%2016.5h10%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="strike"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3.5%2010h13%22%2F%3E%3Cpath%20d%3D%22M13.6%206.4C13.1%205%2011.8%204%2010%204%208%204%206.5%205.1%206.5%206.75c0%201.05.6%201.8%201.75%202.35%22%2F%3E%3Cpath%20d%3D%22M6.6%2013.6c.5%201.45%201.85%202.4%203.65%202.4%202%200%203.5-1.05%203.5-2.75%200-.5-.12-.93-.35-1.3%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="code"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M7%205.5%202.75%2010%207%2014.5%22%2F%3E%3Cpath%20d%3D%22m13%205.5%204.25%204.5L13%2014.5%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="highlight"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m12.25%203.5%204.25%204.25-6.75%206.75H5.5v-4.25z%22%2F%3E%3Cpath%20d%3D%22m9.75%206%204.25%204.25%22%2F%3E%3Cpath%20d%3D%22M3.5%2017.25h13%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="link"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M8.6%2011.4a3.4%203.4%200%200%200%204.8%200l2.55-2.55a3.4%203.4%200%200%200-4.8-4.8l-.95.95%22%2F%3E%3Cpath%20d%3D%22M11.4%208.6a3.4%203.4%200%200%200-4.8%200L4.05%2011.15a3.4%203.4%200%200%200%204.8%204.8l.95-.95%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="unlink"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m12.9%2012.4%203.05-3.05a3.4%203.4%200%200%200-4.8-4.8L9.6%206.1%22%2F%3E%3Cpath%20d%3D%22M7.1%207.6%204.05%2010.65a3.4%203.4%200%200%200%204.8%204.8l1.55-1.55%22%2F%3E%3Cpath%20d%3D%22m3.5%203.5%2013%2013%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="clear-inline"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M6%204h9%22%2F%3E%3Cpath%20d%3D%22m10.75%204-2.5%2012%22%2F%3E%3Cpath%20d%3D%22M6.25%2016h4%22%2F%3E%3Cpath%20d%3D%22m13%2012%203.5%203.5M16.5%2012%2013%2015.5%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="bullet"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M8%205.5h8.5M8%2010h8.5M8%2014.5h8.5%22%2F%3E%3Ccircle%20cx%3D%224.25%22%20cy%3D%225.5%22%20r%3D%221.15%22%20fill%3D%22%23000%22%20stroke%3D%22none%22%2F%3E%3Ccircle%20cx%3D%224.25%22%20cy%3D%2210%22%20r%3D%221.15%22%20fill%3D%22%23000%22%20stroke%3D%22none%22%2F%3E%3Ccircle%20cx%3D%224.25%22%20cy%3D%2214.5%22%20r%3D%221.15%22%20fill%3D%22%23000%22%20stroke%3D%22none%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="numbered"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M9%205.5h7.5M9%2010h7.5M9%2014.5h7.5%22%2F%3E%3Cpath%20d%3D%22m3.25%204.25%201.25-.75v4%22%2F%3E%3Cpath%20d%3D%22M3.25%2012a1.1%201.1%200%200%201%202.15.3c0%20.45-.3.75-.75%201.15l-1.4%201.3h2.2%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="unlist"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M8%205.5h8.5M8%2010h8.5M8%2014.5h4.5%22%2F%3E%3Cpath%20d%3D%22m3%203%2014%2014%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="indent"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3.5%204.5h13M9.5%208.5h7M9.5%2012h7M3.5%2016h13%22%2F%3E%3Cpath%20d%3D%22m3.5%208%202.5%202.25-2.5%202.25%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="outdent"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3.5%204.5h13M9.5%208.5h7M9.5%2012h7M3.5%2016h13%22%2F%3E%3Cpath%20d%3D%22M6%208%203.5%2010.25%206%2012.5%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="table"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%222.75%22%20y%3D%223.75%22%20width%3D%2214.5%22%20height%3D%2212.5%22%20rx%3D%222.25%22%2F%3E%3Cpath%20d%3D%22M2.75%208.25h14.5M2.75%2012.25h14.5M8.25%208.25v8%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="row"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%222.75%22%20y%3D%223.25%22%20width%3D%2214.5%22%20height%3D%226%22%20rx%3D%221.5%22%2F%3E%3Cpath%20d%3D%22M10%2012v5M7.5%2014.5h5%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="column"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223.25%22%20y%3D%222.75%22%20width%3D%226%22%20height%3D%2214.5%22%20rx%3D%221.5%22%2F%3E%3Cpath%20d%3D%22M12%2010h5M14.5%207.5v5%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="delete-row"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%222.75%22%20y%3D%223.25%22%20width%3D%2214.5%22%20height%3D%226%22%20rx%3D%221.5%22%2F%3E%3Cpath%20d%3D%22M7.5%2014.5h5%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="delete-column"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223.25%22%20y%3D%222.75%22%20width%3D%226%22%20height%3D%2214.5%22%20rx%3D%221.5%22%2F%3E%3Cpath%20d%3D%22M12%2010h5%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="merge"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%222.75%22%20y%3D%223.75%22%20width%3D%2214.5%22%20height%3D%2212.5%22%20rx%3D%222.25%22%2F%3E%3Cpath%20d%3D%22M5.5%2010h3m0%200-1.5-1.5M8.5%2010%207%2011.5M14.5%2010h-3m0%200%201.5-1.5M11.5%2010l1.5%201.5%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="split"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%222.75%22%20y%3D%223.75%22%20width%3D%2214.5%22%20height%3D%2212.5%22%20rx%3D%222.25%22%2F%3E%3Cpath%20d%3D%22M10%203.75v12.5%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-rich-control="header"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%222.75%22%20y%3D%223.75%22%20width%3D%2214.5%22%20height%3D%2212.5%22%20rx%3D%222.25%22%2F%3E%3Cpath%20d%3D%22M2.75%208.25h14.5%22%2F%3E%3Cpath%20d%3D%22M5.5%206h9%22%20stroke-width%3D%222.5%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-breditor-toolbar-group-button="blocks"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M5%205.75V4h10v1.75%22%2F%3E%3Cpath%20d%3D%22M10%204v12%22%2F%3E%3Cpath%20d%3D%22M7.75%2016h4.5%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-breditor-toolbar-group-button="lists"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M8%205.5h8.5M8%2010h8.5M8%2014.5h8.5%22%2F%3E%3Ccircle%20cx%3D%224.25%22%20cy%3D%225.5%22%20r%3D%221.15%22%20fill%3D%22%23000%22%20stroke%3D%22none%22%2F%3E%3Ccircle%20cx%3D%224.25%22%20cy%3D%2210%22%20r%3D%221.15%22%20fill%3D%22%23000%22%20stroke%3D%22none%22%2F%3E%3Ccircle%20cx%3D%224.25%22%20cy%3D%2214.5%22%20r%3D%221.15%22%20fill%3D%22%23000%22%20stroke%3D%22none%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-breditor-toolbar-group-button="table-tools"] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%222.75%22%20y%3D%223.75%22%20width%3D%2214.5%22%20height%3D%2212.5%22%20rx%3D%222.25%22%2F%3E%3Cpath%20d%3D%22M2.75%208.25h14.5M2.75%2012.25h14.5M8.25%208.25v8%22%2F%3E%3C%2Fsvg%3E"); }
+:is([data-breditor-rich], #_) [data-breditor-toolbar-more] { --ex-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%224.75%22%20cy%3D%2210%22%20r%3D%221.3%22%20fill%3D%22%23000%22%20stroke%3D%22none%22%2F%3E%3Ccircle%20cx%3D%2210%22%20cy%3D%2210%22%20r%3D%221.3%22%20fill%3D%22%23000%22%20stroke%3D%22none%22%2F%3E%3Ccircle%20cx%3D%2215.25%22%20cy%3D%2210%22%20r%3D%221.3%22%20fill%3D%22%23000%22%20stroke%3D%22none%22%2F%3E%3C%2Fsvg%3E"); }
+:root { --ex-chevron: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m6%208%204%204%204-4%22%2F%3E%3C%2Fsvg%3E"); }
