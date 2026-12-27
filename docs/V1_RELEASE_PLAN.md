@@ -163,7 +163,8 @@ Owner decision 2026-12-12:
   - macOS dictation replacing a selected image and typing at a gap;
   - a mobile soft keyboard (one iOS and one Android device) doing the same;
     the iOS Simulator's software keyboard is accepted for iOS (owner decision
-    2026-12-24);
+    2026-12-24), and Gboard in the Android Emulator for Android (owner decision
+    2026-12-26);
   - Windows IME composition (Japanese or Chinese) doing the same. **Waived
     for V1 (owner decision 2026-12-23):** V1 relies on the automated
     composition-event tests in Chromium, Firefox and WebKit, and Windows IME
@@ -220,7 +221,8 @@ Owner decisions 2026-12-24:
   `os-input-ios-keyboard` (soft keyboard replacing a selected image and typing
   at a gap), may run in Safari in the iOS Simulator instead of on a physical
   iPhone or iPad ([RC device checklist](RC_DEVICE_CHECKLIST.md)). The Android
-  items and macOS dictation still need physical hardware.
+  items are covered by the 2026-12-26 decision below; macOS dictation still
+  needs physical hardware.
 - **Record order.** The frozen-run results, device records and ledger edits
   stay on an open PR. The tag is pushed from the frozen commit first, then
   that ledger PR merges (see the release-candidate steps above).
@@ -241,6 +243,16 @@ Owner decisions 2026-12-24:
   is unchanged. See the `crashInvestigation` section of the
   [qualification record](archive/qualification/2026-12-23-installed-undo-capacity-latency.json)
   and [Local Undo capacity](SIZE_BUDGETS.md#local-undo-capacity-and-shared-undo-window).
+
+Owner decision 2026-12-26:
+
+- **Android Emulator as proof for the physical Android checks.** The two
+  Android checklist items, `touch-block-drag-android` (long-press block drag)
+  and `os-input-android-keyboard` (soft keyboard replacing a selected image
+  and typing at a gap), may run in Chrome with Gboard in the Android Emulator
+  instead of on a physical phone ([RC device checklist](RC_DEVICE_CHECKLIST.md)).
+  With the iOS Simulator decision above, only macOS dictation still needs
+  physical hardware.
 
 ## How evidence is recorded
 
