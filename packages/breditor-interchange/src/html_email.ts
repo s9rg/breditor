@@ -93,6 +93,12 @@ export function emailImageStyle(width?:number):string {
 /** Fixed legacy data-table attributes for clients that ignore CSS borders. */
 export const emailTableAttributes=Object.freeze([["border","1"],["cellpadding","6"],["cellspacing","0"]] as const);
 export const emailPreheaderStyle="display:none;max-height:0;overflow:hidden;mso-hide:all";
+/**
+ * Written in the head of every email page. The exported colors assume a light page; without this, Apple Mail
+ * in dark mode lightens the text (an explicit color included) but keeps highlight backgrounds, so highlighted
+ * text turns unreadable. It ignores the same declaration as an inline style, so a fragment cannot carry it.
+ */
+export const emailColorScheme='<meta name="color-scheme" content="light">';
 export const emailViewport='<meta name="viewport" content="width=device-width, initial-scale=1">';
 
 /** The `style` value for one decorated element: decoration first, then semantic declarations. */

@@ -771,6 +771,11 @@ backgrounds, plus a title and hidden preheader. Its content column is fluid up
 to the bounded preset width (`width:100%;max-width:<width>px`), so it shrinks
 on phones; a fixed-width table inside MSO conditional comments gives Outlook's
 Word engine, which ignores `max-width`, the preset width.
+Every email page (`page` option) declares `<meta name="color-scheme" content="light">`,
+because the exported colors assume a light page: without it, Apple Mail in dark
+mode lightens the text but keeps highlight backgrounds, and highlighted text
+becomes unreadable. Import removes exactly this tag without a notice when the
+page has an exact content root. A fragment has no head, so its host adds the tag.
 Its notices are the ordinary HTML exporter's notices. An inline-only (`text`)
 transfer is written as one paragraph and reports `block-structure`.
 
