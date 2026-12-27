@@ -128,7 +128,11 @@ readiness audit, while the strict `--require-pre-rc` check still guards the tag
   highlighted text was unreadable; it now shows the whole message light, as
   authored. Clients that ignore the tag are unaffected. Fragments (no `page`)
   are unchanged: a host that builds its own page should add the tag. Re-import
-  removes exactly this tag, so the round trip stays exact and notice-free.
+  removes exactly this tag, so the round trip stays exact and notice-free. With
+  it, Apple Mail on iOS shows all ten email corpus messages correctly in dark
+  mode, which completes the required email client checks (Apple Mail on macOS
+  and iOS, Gmail web and app). See
+  [Email client qualification](docs/EMAIL_CLIENT_QUALIFICATION.md).
 - **Email HTML indents carry a physical margin too.** `exportEmailHtml` now
   writes an indented block as `margin-left:2em;margin-inline-start:2em`
   (`margin-right` when the block's start side is right-to-left): Gmail on the

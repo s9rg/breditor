@@ -1,0 +1,237 @@
+{
+ "format": "breditor/email-client-corpus",
+ "formatVersion": 1,
+ "build": {
+  "commit": "7e3a15d8eadedb1e64827400f2717f94d3dc9b84",
+  "dirty": false,
+  "richRuntimeSha256": "3bd3db94bf8bf15607e46d196fdd775ffd3a8115bfd8ede812990f9136ba9a64",
+  "exporter": "packages/breditor-interchange/src/index.ts exportEmailHtml",
+  "owner": "compileStandardRichProfileV6"
+ },
+ "documents": [
+  {
+   "id": "01-text-and-headings",
+   "title": "Text and headings",
+   "direction": "ltr",
+   "preset": {
+    "width": 600,
+    "preheader": "Headings, emphasis, colors and sizes"
+   },
+   "images": [],
+   "importLosses": [],
+   "exportLosses": [],
+   "lookFor": [
+    "Four heading sizes in decreasing order, all bold",
+    "Bold, italic, underline, strike-through, subscript 2 and superscript 3",
+    "Red text, yellow highlight behind text, visibly larger 24 px and smaller 12 px text",
+    "Serif, monospace and sans-serif families differ",
+    "Inbox preview line reads \"Headings, emphasis, colors and sizes\" and the preheader is not visible in the body"
+   ]
+  },
+  {
+   "id": "02-lists",
+   "title": "Lists",
+   "direction": "ltr",
+   "preset": {
+    "width": 600
+   },
+   "images": [],
+   "importLosses": [],
+   "exportLosses": [],
+   "lookFor": [
+    "Bullets nest three levels with increasing indent",
+    "Ordered list 1, 2, 3 with a nested a, b",
+    "A list that starts at 7 (7, 8)",
+    "Roman numerals I, II",
+    "Task list shows a checked and an unchecked box (or a clear text fallback)"
+   ]
+  },
+  {
+   "id": "03-tables",
+   "title": "Tables",
+   "direction": "ltr",
+   "preset": {
+    "width": 640
+   },
+   "images": [],
+   "importLosses": [],
+   "exportLosses": [],
+   "lookFor": [
+    "Every cell has a thin gray border and the borders are collapsed (no double lines)",
+    "Header row is bold",
+    "Numbers are right-aligned",
+    "The merged cell spans two columns",
+    "Caption \"Quarterly totals\" is shown",
+    "Column widths roughly 200 / 120 / 120 px; the table does not overflow the 640 px column"
+   ]
+  },
+  {
+   "id": "04-images",
+   "title": "Images",
+   "direction": "ltr",
+   "preset": {
+    "width": 600,
+    "background": "#e8eef5"
+   },
+   "images": [
+    "hero.png",
+    "thumb.png",
+    "animated.gif"
+   ],
+   "importLosses": [],
+   "exportLosses": [],
+   "lookFor": [
+    "Banner image shows at 560 x 200 (or scaled down to the column on narrow screens) with its caption below",
+    "Images are shown without having to click \"show images\" for embedded (cid) images; note it if the client asks",
+    "The thumbnail is a link to https://www.example.com/",
+    "The small animation (scaled to 64 px) cycles through three colors, or note that the client shows only the first frame",
+    "No image overflows the content column"
+   ]
+  },
+  {
+   "id": "05-links-code-quotes",
+   "title": "Links, code and quotes",
+   "direction": "ltr",
+   "preset": {
+    "width": 600
+   },
+   "images": [],
+   "importLosses": [],
+   "exportLosses": [],
+   "lookFor": [
+    "Links are blue and underlined and go to example.com / example.org; the mailto link opens a compose window to someone@example.com (do not send)",
+    "Inline code is monospace",
+    "The code block keeps its line breaks and two-space indentation in a monospace font",
+    "Block quote has a left border and indent",
+    "A horizontal rule is visible",
+    "The details block shows its summary and body (clients may not collapse it)"
+   ]
+  },
+  {
+   "id": "06-alignment",
+   "title": "Alignment and spacing",
+   "direction": "ltr",
+   "preset": {
+    "width": 600
+   },
+   "images": [],
+   "importLosses": [],
+   "exportLosses": [],
+   "lookFor": [
+    "Left, centered and right paragraphs align accordingly",
+    "Justified paragraph has straight left and right edges",
+    "Start/end paragraphs align left/right (logical alignment falls back to physical)",
+    "The double line-height paragraph has visibly larger line spacing",
+    "The indented paragraph is indented",
+    "The heading is centered"
+   ]
+  },
+  {
+   "id": "07-rtl",
+   "title": "Right-to-left",
+   "direction": "rtl",
+   "preset": {
+    "width": 600,
+    "preheader": "Right-to-left page"
+   },
+   "images": [],
+   "importLosses": [],
+   "exportLosses": [],
+   "lookFor": [
+    "Hebrew text is right-aligned and reads right to left",
+    "List bullets and numbers are on the right side",
+    "The English paragraph reads left to right, with its full stop at the right end",
+    "The Arabic paragraph renders joined Arabic letters, right-aligned",
+    "Table column order is mirrored (column A on the right)"
+   ]
+  },
+  {
+   "id": "08-layout-preset",
+   "title": "Narrow fixed-width layout",
+   "direction": "ltr",
+   "preset": {
+    "width": 420,
+    "background": "#1f2937",
+    "contentBackground": "#fffbeb",
+    "preheader": "Dark page, cream column, 420 px wide"
+   },
+   "images": [],
+   "importLosses": [],
+   "exportLosses": [],
+   "lookFor": [
+    "A dark page background fills the whole message area",
+    "The cream content column is centered and about 420 px wide on desktop",
+    "On a phone the column shrinks to the screen width without horizontal scrolling",
+    "Inbox preview line reads \"Dark page, cream column, 420 px wide\"",
+    "The layout table shows \"Left column\" and \"Right column\" side by side with no grid lines",
+    "Dark mode: note how the client inverts colors (record it; inversion alone is not a failure if text stays readable)"
+   ]
+  },
+  {
+   "id": "09-no-preset",
+   "title": "Page without a layout preset",
+   "direction": "ltr",
+   "preset": null,
+   "images": [],
+   "importLosses": [],
+   "exportLosses": [],
+   "lookFor": [
+    "Content starts at the client's default margin with no colored background or centered column",
+    "Text, heading and list render as in the other messages"
+   ]
+  },
+  {
+   "id": "10-wide-table",
+   "title": "Table wider than the column",
+   "direction": "ltr",
+   "preset": {
+    "width": 600
+   },
+   "images": [],
+   "importLosses": [],
+   "exportLosses": [],
+   "lookFor": [
+    "On a phone the message does not scroll sideways: the table shrinks to the screen width (columns get narrow and words wrap)",
+    "On desktop the table fills the 600 px column and does not overflow it",
+    "All eight columns, the header row, the merged cell and the nested two-cell table are shown with thin gray borders",
+    "Long words and the long address wrap inside their cells instead of widening the table",
+    "Caption \"Weekly schedule\" is shown"
+   ]
+  }
+ ],
+ "files": {
+  "exported/01-text-and-headings.html": "b11da500b7e830b24d9486930aad9408a926d55fa95f2de3bf506f2107b3e8a2",
+  "exported/02-lists.html": "214deb3943c0869d0557f46bfd7eb586366584b01aeb10e66b830c20005e3d67",
+  "exported/03-tables.html": "202b0a8717bcdc0a348e1c10df58365b4db41e08047d55a348e7f586499251de",
+  "exported/04-images.html": "9e654a0bb6fde1cceaca54243b12fd5fa02058a10ecd32b25f4afa6219368ff0",
+  "exported/05-links-code-quotes.html": "fa08f767e988bdbf132c66ec9e000d79a902e5272f2b8b03c4eb8d8ba1044a56",
+  "exported/06-alignment.html": "85f6e4760229ba1642bde5ff5621d59b1792f80d228a5f5a87ce4e6b114654b6",
+  "exported/07-rtl.html": "1d9de13578827a35f7a8ee522fa8402be4fc851220521310ffa5a9629bef4b17",
+  "exported/08-layout-preset.html": "92ae29a1554388c7d071535009670ec83596c7a0cfdc7b1d32567fa65dda787a",
+  "exported/09-no-preset.html": "8b2025926bcd479b8b204e7ca428fe7a2ea140b679b3ddf0981fbeec4e12fe7b",
+  "exported/10-wide-table.html": "4b56a73e6c0a9a637086acabcec275203c4f95da81508afed182b0d139122117",
+  "images/animated.gif": "45bf9c8f0f4e0ca9d8fcaf90e5328ab928d924bdd095abf9b5461bb182c497b5",
+  "images/hero.png": "a921868e243f27b51b4b383c5350e9c113d49f96c77d2bcc5c0f5aedeb096259",
+  "images/thumb.png": "1368e9933aafd223f753bee9bf3cbcee858c6bef5ebd79022687f47f6a25f21c",
+  "messages/01-text-and-headings.eml": "75407c54cd8074979176f80dfd8fe806292c7b5741a85adb294feb3a5fdcb3f8",
+  "messages/02-lists.eml": "6354815b5b82850c1481baf4c9056e12c822d74b1c9fabb4f83cf8861bc7e04d",
+  "messages/03-tables.eml": "3ee4be914f9cde622fb37d9a8e7d3b9fe898cd2546d3ba7fab0cc8645c2eb191",
+  "messages/04-images.eml": "47f99afad094c0467398eb0ff18c54086f090bc61f0236233213a9dcf8ed2eb8",
+  "messages/05-links-code-quotes.eml": "88e8bc738f5d7d90df0988d57fb4861bee1cc1274fa478211368b41870c57228",
+  "messages/06-alignment.eml": "494c29fa803ce24dfbc82f1ddf553865ef6054a9ec86519be7144ca4880f06fb",
+  "messages/07-rtl.eml": "1322c0d7d439154af9349374e416550d4660ceab7ce4af5cf4728272552660ff",
+  "messages/08-layout-preset.eml": "93e51c6220edf6dfb2b084161aa1b5fa7e54114c2eff3fbf1352accb6fc203c4",
+  "messages/09-no-preset.eml": "87bedef5515b7f1082d4804f901823191c3553fa4efd76d3783efcbcea2de9b8",
+  "messages/10-wide-table.eml": "3eb241e939cce07029fe5fe24265cd0328c119ae90c7c0f6d2702ea70f2809eb",
+  "pages/01-text-and-headings.html": "b11da500b7e830b24d9486930aad9408a926d55fa95f2de3bf506f2107b3e8a2",
+  "pages/02-lists.html": "214deb3943c0869d0557f46bfd7eb586366584b01aeb10e66b830c20005e3d67",
+  "pages/03-tables.html": "202b0a8717bcdc0a348e1c10df58365b4db41e08047d55a348e7f586499251de",
+  "pages/04-images.html": "bf43772444cfcf6fe1ae598e59042cad9e569927a44f36224d30010d292258bc",
+  "pages/05-links-code-quotes.html": "fa08f767e988bdbf132c66ec9e000d79a902e5272f2b8b03c4eb8d8ba1044a56",
+  "pages/06-alignment.html": "85f6e4760229ba1642bde5ff5621d59b1792f80d228a5f5a87ce4e6b114654b6",
+  "pages/07-rtl.html": "1d9de13578827a35f7a8ee522fa8402be4fc851220521310ffa5a9629bef4b17",
+  "pages/08-layout-preset.html": "92ae29a1554388c7d071535009670ec83596c7a0cfdc7b1d32567fa65dda787a",
+  "pages/09-no-preset.html": "8b2025926bcd479b8b204e7ca428fe7a2ea140b679b3ddf0981fbeec4e12fe7b",
+  "pages/10-wide-table.html": "4b56a73e6c0a9a637086acabcec275203c4f95da81508afed182b0d139122117"
+ }
+}
