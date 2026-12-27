@@ -1,0 +1,78 @@
+{
+  "format": "breditor/storage-restore-rehearsal",
+  "formatVersion": 1,
+  "date": "2026-12-27",
+  "mode": "remote",
+  "target": null,
+  "passed": false,
+  "source": {
+    "commit": "df3108bb4ea3ec9a8aa32163f7219d38655c0cd5",
+    "dirty": false,
+    "sha256": "eb366adf36f0451ab3fee90d2c5bbb3b2a02394a4a7e227af17a5ccbb2c239a9",
+    "files": 11137,
+    "bytes": 106994639
+  },
+  "relay": null,
+  "nativeClient": null,
+  "host": null,
+  "dataSet": null,
+  "checks": {
+    "total": 7,
+    "failed": 1,
+    "rows": [
+      {
+        "name": "relay serves /health before the rehearsal",
+        "passed": true
+      },
+      {
+        "name": "acmeOwner authenticates to the document API",
+        "passed": true,
+        "status": 200
+      },
+      {
+        "name": "acmeEditor authenticates to the document API",
+        "passed": true,
+        "status": 200
+      },
+      {
+        "name": "globexOwner authenticates to the document API",
+        "passed": true,
+        "status": 200
+      },
+      {
+        "name": "administrator authenticates to the document API",
+        "passed": true,
+        "status": 200
+      },
+      {
+        "name": "backup storage has room for a full copy of the rooms directory",
+        "passed": true,
+        "freeBytes": 395128107008
+      },
+      {
+        "name": "rehearsal completed",
+        "passed": false,
+        "error": "POST /documents/v1/rooms as acmeOwner: expected HTTP 201, got 503 {\"code\":\"decode_unavailable\",\"kind\":\"error\"}"
+      }
+    ]
+  },
+  "timings": {
+    "phases": [
+      {
+        "name": "preflight",
+        "startedAt": "2026-12-27T13:55:54.989Z",
+        "milliseconds": 238
+      },
+      {
+        "name": "seed",
+        "startedAt": "2026-12-27T13:55:55.228Z",
+        "milliseconds": 43
+      }
+    ]
+  },
+  "objectives": null,
+  "manifests": null,
+  "notes": [
+    "The rooms and backup directories share one device; the target layout should separate them."
+  ]
+}

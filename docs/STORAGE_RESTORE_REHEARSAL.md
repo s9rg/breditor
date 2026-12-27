@@ -224,7 +224,122 @@ on the S3-compatible bucket. `BREDITOR_REHEARSAL_BACKUP_DIR` still holds
 each run's backup-time manifest and the per-run
 `BREDITOR_REHEARSAL_BACKUP_TARGET` directory the commands receive; keep it off
 the rooms filesystem. Name the filesystem and the object store in
-`BREDITOR_REHEARSAL_TARGET_LABEL`. This run has not happened yet.
+`BREDITOR_REHEARSAL_TARGET_LABEL`.
+
+### Docker stand-in for the V1 target (owner decision 2026-12-24)
+
+The owner accepted a Docker stand-in as that target, recorded as a container
+stand-in. [`scripts/remote-rehearsal-docker/run.mjs`](../scripts/remote-rehearsal-docker/run.mjs)
+builds it and runs this driver against it, all from one commit:
+
+```sh
+node scripts/remote-rehearsal-docker/run.mjs --commit <SHA> \
+  --out docs/archive/qualification/<date>-docker-standin-remote-storage-restore-rehearsal.json
+```
+
+It needs Docker Desktop, Node.js 22 and git on the host, and the commit in the
+local repository. It writes the driver's record and, next to it,
+`<record>.environment.json`.
+
+`--arch amd64` (the default) builds and runs everything for x86-64, which
+needs Docker Desktop's x86-64 emulation (Rosetta on Apple Silicon).
+`--arch arm64` runs natively on Apple Silicon with the reference unit exactly
+as shipped. The owner decided on 2026-12-27 to run both; the arm64 run is the
+rehearsal's evidence (see "Results" below).
+
+Rosetta conflicts with the reference unit in two places, so an amd64 run
+records two stand-in-only deviations:
+- Rosetta reads `/proc/sys/vm/mmap_min_addr` and translates code at run time,
+  which `ProcSubset=pid`, `ProtectKernelTunables=yes` and
+  `MemoryDenyWriteExecute=yes` forbid. Without them the relay dies at start
+  with `Unable to open /proc/sys/vm/mmap_min_addr`. The amd64 run installs the
+  drop-in `rosetta-standin.conf`, which lifts exactly those three settings,
+  and the environment record keeps its text.
+- The relay's sandboxed decode workers install their own seccomp filter for
+  the binary's architecture. Under Rosetta the worker does not survive it, and
+  every room creation gets `503 decode_unavailable`.
+
+A real x86-64 server has no Rosetta and keeps the unit and the worker sandbox
+as shipped.
+
+- **Build.** The relay and the native client are built for the run's
+  architecture (`x86_64-unknown-linux-gnu` or `aarch64-unknown-linux-gnu`) from
+  the commit's shallow checkout. The build runs in the official
+  `rust:1.98.0-slim-bookworm` container for that platform. The build tree
+  lives in a Docker volume and is deleted after the build.
+  `--build-lock DIR` takes a lock directory around the build.
+- **Host.** A `debian:bookworm-slim` container for the run's platform
+  boots systemd as PID 1 (privileged, as in the
+  [deployment dry run](PRIVATE_RELAY_DEPLOYMENT.md)).
+  - `provision-host.sh` installs systemd, procps, ca-certificates, openssl,
+    git, awscli and libstdc++6 from the Debian archive, and copies Node.js from
+    the official `node:22-bookworm-slim` image.
+  - The runner commits that container as a local image instead of running
+    `docker build`, so no BuildKit cache is left behind.
+  - `setup-target.sh` installs the relay and the configuration as the unit's
+    header describes. It installs `breditor-relay.service` from the commit with
+    only the documented address change (plus the Rosetta drop-in on amd64),
+    and starts it with `systemctl`.
+  - The relay runs the reference command: TLS from a private CA made for the
+    run, `--public`, JWT identity from a local JWKS file and decode isolation.
+    The four principals hold six-hour ES256 tokens.
+- **Rooms.** `/var/lib/breditor` is a named Docker volume. On Docker Desktop
+  that is ext4 on the VM's disk. The environment record keeps `df -T`,
+  `stat -f` and the mount line. The backup directory (manifests and the
+  per-run spool) is a second volume on the same disk.
+- **Backups.** A MinIO container (`minio/minio`, the owner-approved
+  exception, pinned by digest) is the S3-compatible store.
+  - `backup-to-s3.sh` streams a tar archive of the fenced rooms directory
+    (numeric owners and modes) to `s3://breditor-rooms-backup/<run>/rooms.tar`
+    with the AWS CLI. It then reads the object back and checks its size and
+    SHA-256.
+  - `restore-from-s3.sh` downloads the object, refuses it unless the size and
+    SHA-256 match the backup, and extracts it into the empty rooms directory.
+  - The driver still requires the restored tree to match the backup-time
+    inventory before the relay starts.
+- **Driver.** The commit's own `storage-restore-rehearsal.mjs --remote` runs
+  inside the host as root. Stop and start use `systemctl`.
+- **Labels and cleanup.** Every container, volume and network is named
+  `breditor-rehearsal-<run>-*` and labelled `breditor-rehearsal=1`. All of
+  them, and the committed host image, are removed at the end (`--keep` and
+  `--keep-host-image` retain them). The runner never prunes. The pinned base
+  images stay for the next run: `debian`, `rust` and `node` for the run's
+  platform (each pinned digest is a multi-platform index), and `minio/minio`.
+
+**What it does not show.**
+- A real VM's kernel. The kernel is Docker Desktop's arm64 LinuxKit kernel.
+- The V1 x86-64 binary under the full rehearsal (see the arm64 run below).
+- Local SSD. The rooms volume is a file-backed virtual disk.
+- A remote object store. MinIO runs on the same Docker VM.
+- An unprivileged host. The systemd host is privileged, so Docker's own
+  seccomp profile and capability drop do not apply (the unit's sandbox does).
+
+**Never let a privileged systemd container run `systemd-binfmt`.** In a
+privileged container `/proc/sys/fs/binfmt_misc` is the Docker VM's own table.
+At boot `systemd-binfmt.service` flushes it, which removes Docker Desktop's
+Rosetta and QEMU handlers for every container. After that, any new x86-64
+process fails with `exec format error` until Docker Desktop restarts. Both
+systemd fixtures mask the service. The runner also checks that a fresh amd64
+container still runs, before the run and after the host boots.
+
+**Results.** Pre-freeze runs on main `df3108bb` (2026-12-27):
+- arm64, reference unit as shipped (relay process: no capabilities,
+  `NoNewPrivs`, seccomp filter on):
+  [passed 122 of 122 checks](archive/qualification/2026-12-27-docker-standin-remote-storage-restore-rehearsal-prefreeze-arm64.json).
+  The backup cut lost 4 server writes in a 7.2 s window, and the one client
+  group sent after the cut was redelivered. The relay was serving 6.1 s after
+  the loss and verified 6.4 s after it.
+- amd64 under Rosetta with the drop-in: the relay built for x86-64, started and
+  served, then
+  [stopped at the first room creation](archive/qualification/2026-12-27-docker-standin-remote-storage-restore-rehearsal-prefreeze-amd64.json)
+  with `503 decode_unavailable` (6 of 7 checks), because of the worker seccomp
+  conflict above. The relay process itself also showed no seccomp filter
+  (`Seccomp: 0`) under Rosetta. The owner decided on 2026-12-27 that the arm64 run is the
+  evidence.
+
+The first attempt, on 2026-12-24, hit the `systemd-binfmt` problem above
+during the relay build. The final run goes on the frozen RC commit with
+`--arch arm64`.
 
 ### Prerequisites
 
