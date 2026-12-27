@@ -8,8 +8,8 @@ page lists those checks, the exact steps and how long they take. The
 
 | Checklist item | Device | Kit steps |
 |---|---|---|
-| Long-press block drag | one physical iPhone or iPad (the iOS Simulator is accepted by owner decision 2026-12-24), one physical Android phone | `block-drag`, `block-drag-undo` |
-| Soft keyboard replaces a selected image and types at a gap | the same two phones (the iOS Simulator's software keyboard is accepted for iOS, owner decision 2026-12-24) | `image-replace`, `image-undo`, `gap-typing` |
+| Long-press block drag | one physical iPhone or iPad (the iOS Simulator is accepted by owner decision 2026-12-24), one physical Android phone (the Android Emulator is accepted by owner decision 2026-12-26) | `block-drag`, `block-drag-undo` |
+| Soft keyboard replaces a selected image and types at a gap | the same two phones (the iOS Simulator's software keyboard is accepted for iOS, owner decision 2026-12-24; Gboard in the Android Emulator is accepted for Android, owner decision 2026-12-26) | `image-replace`, `image-undo`, `gap-typing` |
 | macOS dictation replaces a selected image and types at a gap | a Mac | `image-replace`, `image-undo`, `gap-typing` |
 | Windows IME (Japanese or Chinese) replaces a selected image and types at a gap | **waived for V1** (owner decision 2026-12-23); optional on a Windows PC or VM | `image-replace`, `image-undo`, `gap-typing` |
 | Native Safari clipboard and two-tab autosave | the Mac, in Safari | separate: `scripts/qualify-native-safari.mjs`, or automated with `scripts/qualify-native-safari-webdriver.mjs` ([manual clipboard qualification](MANUAL_CLIPBOARD_QUALIFICATION.md#run-the-safari-trials-automatically)) |
@@ -23,8 +23,14 @@ A failure in any step is triaged like any other RC finding.
 two iOS checklist items, `touch-block-drag-ios` (`block-drag`, `block-drag-undo`) and
 `os-input-ios-keyboard` (`image-replace`, `image-undo`, `gap-typing`), may run in Safari in the iOS
 Simulator on the check computer instead of on a physical iPhone or iPad. See
-[iOS Simulator](#ios-simulator-safari-about-15-minutes) below. The Android items, macOS dictation and
-the native Safari trials are unchanged.
+[iOS Simulator](#ios-simulator-safari-about-15-minutes) below.
+
+**The Android Emulator counts as proof for the physical Android checks (owner decision
+2026-12-26).** The two Android checklist items, `touch-block-drag-android` (`block-drag`,
+`block-drag-undo`) and `os-input-android-keyboard` (`image-replace`, `image-undo`, `gap-typing`),
+may run in Chrome with Gboard in the Android Emulator on the check computer instead of on a
+physical phone. See [Android Emulator](#android-emulator-chrome-about-30-minutes) below. macOS
+dictation and the native Safari trials are unchanged.
 
 ## The kit
 
@@ -134,6 +140,26 @@ on voice typing. Keep auto-correction and suggestions on. The steps are the same
 If you have a second Android keyboard (for example Samsung Keyboard), a second run with it is useful
 but not required.
 
+### Android Emulator: Chrome (about 30 minutes)
+
+The Android Emulator counts as proof for the two Android checklist items (owner decision
+2026-12-26). An agent can run it.
+
+1. Use an arm64 system image with the Play Store, so Chrome and Gboard are the real apps. Do not
+   sign in to a Google account; pick the privacy-preserving choice on consent prompts.
+2. Run `adb reverse tcp:4191 tcp:4191` and open `http://localhost:4191/` in the emulator's Chrome
+   (no certificate needed).
+3. Add Japanese, Chinese Pinyin and Korean in Gboard as above.
+4. Pick the **Android phone** profile and label the device with the emulator, for example
+   "Android Emulator arm64, Android 16, Chrome 133, Gboard 15.1: owner decision 2026-12-26
+   (emulator as proof)".
+5. Run the whole phone profile. The emulator has no audio input, so Skip dictation with a note.
+   Pinch zoom needs real two-finger input: the emulator console's multitouch events work, but they
+   can leave Gboard in stylus handwriting mode; a reboot of the emulator restores the normal
+   keyboard, and the run resumes from where it was saved.
+
+Delete the AVD and the system image afterwards if they were installed only for this check.
+
 ### Mac: dictation (about 8 minutes)
 
 Use Safari; Chrome is also accepted. Turn on Dictation in System Settings > Keyboard. Open
@@ -199,14 +225,15 @@ between the freeze and the tag. Triage every issue before the RC is tagged.
 |---|---|---|
 | Agent or owner | Build and start the kit at the RC commit | 10 (mostly the Wasm build) |
 | Agent or owner | iPhone or iPad, or the iOS Simulator (owner decision 2026-12-24) | 20 on a device plus 5 to add keyboards the first time; about 15 in the Simulator |
-| Owner | Android phone | 20, plus 5 to add keyboards the first time |
+| Agent or owner | Android phone, or the Android Emulator (owner decision 2026-12-26) | 20 on a phone plus 5 to add keyboards the first time; about 30 in the emulator |
 | Owner | Mac dictation | 8 |
 | Owner | Windows IME (optional; waived for V1) | 10, if a Windows machine is available |
 | Owner | Native Safari trials (separate script) | 15 |
 | Agent or owner | Record and add to the open ledger PR | 5 |
 
 About 65 minutes of owner time in all, or about 75 with the optional Windows check. With the iOS
-Simulator run by an agent, about 45 minutes of owner time.
+Simulator run by an agent, about 45 minutes of owner time; with the Android Emulator also run by an
+agent, about 20.
 
 ## What emulation does and does not show
 
@@ -215,4 +242,6 @@ runs the same page in Playwright with iPhone 15 (WebKit) and Pixel 7 (Chromium) 
 that the result passes the record script's validation. It uses synthetic input, like the rest of the
 automated suites. It is **not** a substitute for real devices. Emulation has no real soft keyboard,
 autocorrect, dictation, IME candidate window, system selection handles, long-press callout or
-visual-viewport resize. Those are exactly what this checklist is for.
+visual-viewport resize. Those are exactly what this checklist is for. The iOS Simulator and the
+Android Emulator are different: they run the real browser, soft keyboard and IMEs on a full OS
+image, which is why they are accepted as proof (owner decisions 2026-12-24 and 2026-12-26).
