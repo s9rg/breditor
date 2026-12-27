@@ -16,6 +16,12 @@ its durable formats and Wasm transport.
   started, and WebKit treats content that appears then as a hover, so it
   dropped that tap's click and focus. A hidden handle now waits for the tap's
   click or the focus it brings; an already visible one still moves at once.
+- iOS Safari: the block drag handle and drop line now stay beside their block
+  while the on-screen keyboard is open. The keyboard pans the visual viewport,
+  often with no window scroll, and WebKit measures blocks against the visual
+  viewport but places fixed boxes against the layout viewport, so the handle
+  floated hundreds of pixels away. The handle now adds the visual viewport's
+  offset on WebKit and moves again when that viewport scrolls or resizes.
 - RC device check: the default `https` port is now 4192, and the script refuses
   any port on the browsers' blocked-port list. On the old default, 4190, iOS
   Safari showed only a blank page.

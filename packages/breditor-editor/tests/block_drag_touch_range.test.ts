@@ -319,6 +319,27 @@ describe("touch and pen block drag",()=>{
    pe(t.dom.surface,"pointermove",{pointerType:"mouse"});expect(t.drag.layer.dataset["pointer"]).toBeUndefined();
   }finally{t.dispose();}
  });
+ it("keeps the handle on its block while the iOS keyboard pans the visual viewport (WebKit only)",()=>{
+  const viewport=Object.assign(new EventTarget(),{offsetTop:0,offsetLeft:0,width:400,height:700});
+  const saved={css:Object.getOwnPropertyDescriptor(window,"CSS"),viewport:Object.getOwnPropertyDescriptor(window,"visualViewport")};
+  const restore=()=>{for(const [name,descriptor] of [["CSS",saved.css],["visualViewport",saved.viewport]] as const){if(descriptor)Object.defineProperty(window,name,descriptor);else delete (window as unknown as Record<string,unknown>)[name];}};
+  const show=(webKit:boolean)=>{
+   Object.defineProperty(window,"CSS",{value:{supports:(property:string)=>webKit&&property==="-webkit-backdrop-filter"},configurable:true});
+   Object.defineProperty(window,"visualViewport",{value:viewport,configurable:true});
+   viewport.offsetTop=0;viewport.offsetLeft=0;
+   const t=localFixture({},{selection:null});rect(t.element("b"),300);
+   pe(t.element("b"),"pointerdown",{pointerType:"touch",id:9});pe(t.element("b"),"pointerup",{pointerType:"touch",id:9});
+   t.element("b").dispatchEvent(new MouseEvent("click",{bubbles:true}));
+   expect(t.drag.handle.style.top).toBe("300px");expect(t.drag.handle.style.left).toBe("0px");
+   // The keyboard pans the visual viewport with no window scroll or resize; the client rect stays put.
+   viewport.offsetTop=250;viewport.offsetLeft=6;viewport.dispatchEvent(new Event("scroll"));
+   return t;
+  };
+  try{
+   const webKit=show(true);try{expect(webKit.drag.handle.style.top).toBe("550px");expect(webKit.drag.handle.style.left).toBe("6px");}finally{webKit.dispose();}
+   const other=show(false);try{expect(other.drag.handle.style.top).toBe("300px");expect(other.drag.handle.style.left).toBe("0px");}finally{other.dispose();}
+  }finally{restore();}
+ });
  it("shared: a touch range drag is one guarded batch and touch never moves text",()=>{
   const t=sharedFixture({},{selection:span("a","b")});try{
    const target=t.element("c");rect(target,100);pointAt(target);
