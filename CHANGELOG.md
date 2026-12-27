@@ -98,6 +98,14 @@ readiness audit, while the strict `--require-pre-rc` check still guards the tag
 
 ### Changed
 
+- **Email HTML indents carry a physical margin too.** `exportEmailHtml` now
+  writes an indented block as `margin-left:2em;margin-inline-start:2em`
+  (`margin-right` when the block's start side is right-to-left): Gmail on the
+  web drops `margin-inline-start`, so an indented paragraph rendered flush
+  with the others. The side follows the same direction as the alignment
+  fallback, and a block whose direction is `auto` gets none. Re-import removes
+  exactly this margin, so the round trip stays exact and notice-free. Ordinary
+  HTML export is unchanged.
 - **Email HTML images carry their width as CSS too.** `exportEmailHtml` now
   writes an image with a known size as
   `<img ... width="64" height="64" style="display:block;max-width:100%;height:auto;border:0;width:64px">`:

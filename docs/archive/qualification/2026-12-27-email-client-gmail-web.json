@@ -1,0 +1,430 @@
+{
+ "format": "breditor/email-client-qualification",
+ "formatVersion": 1,
+ "corpus": {
+  "manifestSha256": "9bc927ca31d5c2ed9a369b46558f5aae212f1e0d9ece9b60d9410088b504caea",
+  "build": {
+   "commit": "95e8c6cbf5db78025240d7ab08d27be102242d42",
+   "dirty": false,
+   "richRuntimeSha256": "3bd3db94bf8bf15607e46d196fdd775ffd3a8115bfd8ede812990f9136ba9a64",
+   "exporter": "packages/breditor-interchange/src/index.ts exportEmailHtml",
+   "owner": "compileStandardRichProfileV6"
+  }
+ },
+ "checkedBy": "Claude (coordinator agent) for the owner, imap-copy into the Gmail label \"Breditor corpus\" via Apple Mail",
+ "date": "2026-12-27",
+ "clients": [
+  {
+   "id": "apple-mail-macos",
+   "required": true,
+   "version": "",
+   "method": ""
+  },
+  {
+   "id": "apple-mail-ios",
+   "required": true,
+   "version": "",
+   "method": ""
+  },
+  {
+   "id": "gmail-web",
+   "required": true,
+   "version": "Gmail web in Google Chrome 159.0.8154.113, macOS 26.6.2",
+   "method": "imap-copy"
+  },
+  {
+   "id": "gmail-mobile",
+   "required": true,
+   "version": "",
+   "method": ""
+  },
+  {
+   "id": "outlook-web",
+   "required": false,
+   "version": "",
+   "method": ""
+  },
+  {
+   "id": "outlook-desktop",
+   "required": false,
+   "version": "",
+   "method": ""
+  },
+  {
+   "id": "outlook-classic-windows",
+   "required": false,
+   "version": "",
+   "method": ""
+  }
+ ],
+ "results": [
+  {
+   "client": "apple-mail-macos",
+   "document": "01-text-and-headings",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "02-lists",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "03-tables",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "04-images",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "05-links-code-quotes",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "06-alignment",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "07-rtl",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "08-layout-preset",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "09-no-preset",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "10-wide-table",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "01-text-and-headings",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "02-lists",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "03-tables",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "04-images",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "05-links-code-quotes",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "06-alignment",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "07-rtl",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "08-layout-preset",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "09-no-preset",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "10-wide-table",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-web",
+   "document": "01-text-and-headings",
+   "result": "pass",
+   "notes": "All four heading sizes, emphasis, sub/superscript, colors, sizes and families as in the reference. Inbox preview line reads \"Headings, emphasis, colors and sizes\"; preheader not visible in the body. Split reading pane about 580 px wide."
+  },
+  {
+   "client": "gmail-web",
+   "document": "02-lists",
+   "result": "pass",
+   "notes": "Three nested bullet levels, 1-3 with a/b, 7-8, I-II; task list shows a checked and an unchecked (disabled) box above each label."
+  },
+  {
+   "client": "gmail-web",
+   "document": "03-tables",
+   "result": "pass",
+   "notes": "Collapsed thin gray borders, bold header, right-aligned numbers, merged cell spans two columns, caption shown; fits the column."
+  },
+  {
+   "client": "gmail-web",
+   "document": "04-images",
+   "result": "pass",
+   "notes": "Embedded cid images shown without a \"show images\" prompt; banner scaled to the reading pane with its caption; thumbnail links to https://www.example.com/; the 64 px animation cycles colors (seen green, then red)."
+  },
+  {
+   "client": "gmail-web",
+   "document": "05-links-code-quotes",
+   "result": "pass",
+   "notes": "Links blue (#0969da) and underlined to www.example.com/docs and www.example.org; mailto link is someone@example.com (not opened). Code block keeps line breaks and indentation; quote border, rule visible. Details block is shown expanded as plain summary line and body (Gmail drops details/summary)."
+  },
+  {
+   "client": "gmail-web",
+   "document": "06-alignment",
+   "result": "pass",
+   "notes": "Fixed in this commit: Gmail drops margin-inline-start, so the indented paragraph rendered flush on the earlier corpus (commit dc0e07e). This corpus adds a physical margin-left; checked a copy of this exact 06 message uploaded with only its Message-ID changed (Gmail discards a second upload with the same Message-ID): indented paragraph now indented 32 px. Other items as in the reference."
+  },
+  {
+   "client": "gmail-web",
+   "document": "07-rtl",
+   "result": "pass",
+   "notes": "Hebrew right-aligned RTL with bullets and numbers on the right; English paragraph left-aligned LTR with its full stop at the right end; Arabic joined and right-aligned; table columns mirrored (A on the right). Gmail offers a translation banner above the message."
+  },
+  {
+   "client": "gmail-web",
+   "document": "08-layout-preset",
+   "result": "pass",
+   "notes": "Dark page fills the message area; cream column centered at 420 px; inbox preview line reads \"Dark page, cream column, 420 px wide\"; layout table side by side without grid. Dark mode: macOS dark appearance on; Gmail web did not invert the message colors (Gmail theme not changed, that is an account setting)."
+  },
+  {
+   "client": "gmail-web",
+   "document": "09-no-preset",
+   "result": "pass",
+   "notes": "Starts at Gmail's default margin without background or column; heading, text and list render normally."
+  },
+  {
+   "client": "gmail-web",
+   "document": "10-wide-table",
+   "result": "pass",
+   "notes": "Desktop: the table fits the reading pane (no sideways scroll, table-layout fixed honored); all eight columns, header row, merged cell and nested two-cell table shown with thin gray borders; long word and address wrap inside cells; caption \"Weekly schedule\" shown. Matches the Chromium reference."
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "01-text-and-headings",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "02-lists",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "03-tables",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "04-images",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "05-links-code-quotes",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "06-alignment",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "07-rtl",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "08-layout-preset",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "09-no-preset",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "10-wide-table",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-web",
+   "document": "01-text-and-headings",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-web",
+   "document": "02-lists",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-web",
+   "document": "03-tables",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-web",
+   "document": "04-images",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-web",
+   "document": "05-links-code-quotes",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-web",
+   "document": "06-alignment",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-web",
+   "document": "07-rtl",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-web",
+   "document": "08-layout-preset",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-web",
+   "document": "09-no-preset",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-web",
+   "document": "10-wide-table",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "01-text-and-headings",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "02-lists",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "03-tables",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "04-images",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "05-links-code-quotes",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "06-alignment",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "07-rtl",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "08-layout-preset",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "09-no-preset",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "10-wide-table",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "01-text-and-headings",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "02-lists",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "03-tables",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "04-images",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "05-links-code-quotes",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "06-alignment",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "07-rtl",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "08-layout-preset",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "09-no-preset",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "10-wide-table",
+   "result": "pending"
+  }
+ ],
+ "summary": {
+  "pass": 10,
+  "fail": 0,
+  "na": 0,
+  "pending": 60
+ },
+ "verdict": "incomplete",
+ "problems": []
+}
