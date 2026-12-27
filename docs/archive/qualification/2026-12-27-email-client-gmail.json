@@ -11,7 +11,7 @@
    "owner": "compileStandardRichProfileV6"
   }
  },
- "checkedBy": "Claude (coordinator agent) for the owner, imap-copy into the Gmail label \"Breditor corpus\" via Apple Mail",
+ "checkedBy": "Claude (coordinator agent) for the owner, imap-copy into the Gmail label \"Breditor corpus\" via Apple Mail; Gmail app viewed on the owner's iPhone through iPhone Mirroring",
  "date": "2026-12-27",
  "clients": [
   {
@@ -35,8 +35,8 @@
   {
    "id": "gmail-mobile",
    "required": true,
-   "version": "",
-   "method": ""
+   "version": "Gmail app for iOS on iPhone (viewed via iPhone Mirroring, macOS 26.6.2); app and iOS version not read",
+   "method": "imap-copy"
   },
   {
    "id": "outlook-web",
@@ -221,52 +221,62 @@
   {
    "client": "gmail-mobile",
    "document": "01-text-and-headings",
-   "result": "pending"
+   "result": "pass",
+   "notes": "All four heading sizes, emphasis, sub/superscript, red text, 24 px and 12 px sizes and three families as in the phone reference. Gmail app dark mode on: it darkens the message (light text on dark); the yellow highlight becomes a dark olive band with white text, still readable. Inbox preview line not observed (opened from search)."
   },
   {
    "client": "gmail-mobile",
    "document": "02-lists",
-   "result": "pending"
+   "result": "pass",
+   "notes": "Three nested bullet levels, 1-3 with a/b, 7-8, I-II; task list shows a checked and an unchecked box above each label. Fits the screen width."
   },
   {
    "client": "gmail-mobile",
    "document": "03-tables",
-   "result": "pending"
+   "result": "pass",
+   "notes": "Thin borders without double lines, bold header, right-aligned numbers, merged cell across two columns, caption \"Quarterly totals\"; fits the screen width."
   },
   {
    "client": "gmail-mobile",
    "document": "04-images",
-   "result": "pending"
+   "result": "pass",
+   "notes": "Embedded images shown without a prompt; banner scaled to the screen width with its caption; animation cycles (seen green, then red); nothing overflows. Thumbnail link target not tapped (same markup as gmail-web, where it goes to https://www.example.com/)."
   },
   {
    "client": "gmail-mobile",
    "document": "05-links-code-quotes",
-   "result": "pending"
+   "result": "pass",
+   "notes": "Links blue and underlined; inline code monospace; code block keeps line breaks and two-space indentation (long line wraps); quote left border, rule and details summary and body shown. Links not tapped."
   },
   {
    "client": "gmail-mobile",
    "document": "06-alignment",
-   "result": "pending"
+   "result": "pass",
+   "notes": "Checked the copy of this corpus's 06 with only its Message-ID changed (see gmail-web): left, centered, right, justified, start/end, double line height and centered heading as expected, and the indented paragraph is indented. The older copy in the same thread (earlier corpus) shows it flush, as found on gmail-web."
   },
   {
    "client": "gmail-mobile",
    "document": "07-rtl",
-   "result": "pending"
+   "result": "pass",
+   "notes": "Hebrew right-aligned RTL, bullets and numbers on the right; English paragraph LTR and left-aligned with its full stop at the right end; Arabic joined and right-aligned; table mirrored (column A on the right). Gmail shows a translation banner."
   },
   {
    "client": "gmail-mobile",
    "document": "08-layout-preset",
-   "result": "pending"
+   "result": "pass",
+   "notes": "Column shrinks to the screen width without sideways scrolling; layout table side by side without grid lines. Dark mode: Gmail swaps the colors (page light gray-blue, column dark with light text); readable. Inbox preview line not observed (opened from search)."
   },
   {
    "client": "gmail-mobile",
    "document": "09-no-preset",
-   "result": "pending"
+   "result": "pass",
+   "notes": "Content at the app's default margin without background or column; heading, text and list render normally."
   },
   {
    "client": "gmail-mobile",
    "document": "10-wide-table",
-   "result": "pending"
+   "result": "pass",
+   "notes": "No sideways scroll on the phone: the table shrinks to the screen width with narrow columns and wrapped words; all eight columns, header row, merged cell and nested two-cell table shown with thin borders; long word and address wrap inside cells; caption \"Weekly schedule\" shown."
   },
   {
    "client": "outlook-web",
@@ -420,10 +430,10 @@
   }
  ],
  "summary": {
-  "pass": 10,
+  "pass": 20,
   "fail": 0,
   "na": 0,
-  "pending": 60
+  "pending": 50
  },
  "verdict": "incomplete",
  "problems": []
