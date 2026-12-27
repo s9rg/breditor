@@ -87,6 +87,10 @@ const MESSAGES:Readonly<Record<RichBlockMoveRejection|"native",RichUiStringKey>>
 const TOUCH_SLOP=10;
 /** Auto-scroll band at the scroll container's top and bottom edge, and the fastest step per frame (CSS px). */
 const EDGE=48,MAX_SCROLL=18;
+/** How far outside the surface's side a drag still targets the block at its height: the 44 px touch handle plus slack (CSS px). */
+const GUTTER=64;
+/** Vertical offsets probed across the surface, nearest first, to reach a block over the margin between two blocks (CSS px). */
+const GAP_PROBES=[0,-4,4,-8,8,-12,12,-16,16,-20,20,-24,24] as const;
 /** Content direction of a rendered block (its block-direction or inherited), never the chrome direction. */
 function blockIsRtl(element:HTMLElement):boolean{try{return element.ownerDocument.defaultView?.getComputedStyle(element).direction==="rtl";}catch{return false;}}
 /** WebKit measures client rects against the visual viewport but lays out fixed boxes against the layout
@@ -151,9 +155,26 @@ export function mountRichBlockDragPort(port:RichBlockDragPort,options:RichBlockD
  }
  function showTarget(target:RichLocatedBlockDropTarget|undefined):void{const element=target&&elementFor(target.anchor);if(!target||!element){hideIndicator();return;}delete layer.dataset["dropRejected"];showLine(element,target.side,true);}
 
+ /** The element under the pointer. In the gutter beside the text (either side, for RTL handles), where
+  * a finger dragging straight down from the handle runs, or in the margin between two blocks, it is the
+  * nearest block across the surface at about that height instead. Farther out nothing is under it, so
+  * dragging away still cancels. */
+ function blockUnder(x:number,y:number):Element|null{
+  const under=d.elementFromPoint?.(x,y)??null,inside=!!under&&surface.contains(under);
+  if(inside&&under.closest("[data-rich-block]"))return under;
+  const box=surface.getBoundingClientRect();
+  if(box.width>0&&y>=box.top&&y<=box.bottom&&x>=box.left-GUTTER&&x<=box.right+GUTTER){
+   const across=box.left+box.width/2;
+   for(const dy of GAP_PROBES){
+    const probe=d.elementFromPoint?.(across,y+dy)??null;
+    if(probe&&surface.contains(probe)&&probe.closest("[data-rich-block]"))return probe;
+   }
+  }
+  return inside?under:null;
+ }
  /** Deepest-first semantic resolution: climb rendered blocks under the pointer until one admits the drop. */
  function hitAt(blocks:readonly string[],x:number,y:number):Hit|null{
-  const under=d.elementFromPoint?.(x,y);if(!under||!surface.contains(under))return null;
+  const under=blockUnder(x,y);if(!under)return null;
   const value=model();let first:Hit|null=null;
   for(let element=(under as Element).closest<HTMLElement>("[data-rich-block]");element&&surface.contains(element);element=element.parentElement?.closest<HTMLElement>("[data-rich-block]")??null){
    const anchor=element.dataset["richBlock"]!,rect=element.getBoundingClientRect(),side=y<rect.top+rect.height/2?"before":"after";
@@ -206,6 +227,14 @@ export function mountRichBlockDragPort(port:RichBlockDragPort,options:RichBlockD
  // The handle never starts an HTML5 drag or a long-press context menu.
  handle.addEventListener("dragstart",event=>event.preventDefault(),{signal});
  handle.addEventListener("contextmenu",event=>{if(press||drag||layer.dataset["pointer"]==="touch")event.preventDefault();},{signal});
+ // Chrome on Android otherwise runs its own long press: once the drag starts the handle stops taking
+ // hits, so the press lands on the text under it, which selects text, opens the menu or the keyboard
+ // and cancels the pointer. Consuming the touch on the handle keeps the whole gesture for the drag,
+ // and a menu or selection a press still triggers elsewhere is refused while it lasts.
+ handle.addEventListener("touchstart",event=>{if(event.cancelable)event.preventDefault();},{signal,passive:false});
+ const refuseWhilePressed=(event:Event):void=>{if(press||drag?.touch)event.preventDefault();};
+ win.addEventListener("contextmenu",refuseWhilePressed,{signal,capture:true});
+ win.addEventListener("selectstart",refuseWhilePressed,{signal,capture:true});
 
  // Edge auto-scroll of the nearest scrollable ancestor (or the page) while a pointer drag is near its edge.
  function scroller():Element{
