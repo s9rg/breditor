@@ -160,7 +160,8 @@ Owner decision 2026-12-12:
   person repeats three things on physical setups. The result is recorded in
   the `final-rc` row on the open ledger PR, which merges after the tag is
   pushed:
-  - macOS dictation replacing a selected image and typing at a gap;
+  - macOS dictation replacing a selected image and typing at a gap. **Waived
+    for V1 (owner decision 2026-12-27)**, see below;
   - a mobile soft keyboard (one iOS and one Android device) doing the same;
     the iOS Simulator's software keyboard is accepted for iOS (owner decision
     2026-12-24), and Gboard in the Android Emulator for Android (owner decision
@@ -253,6 +254,21 @@ Owner decision 2026-12-26:
   instead of on a physical phone ([RC device checklist](RC_DEVICE_CHECKLIST.md)).
   With the iOS Simulator decision above, only macOS dictation still needs
   physical hardware.
+
+Owner decisions 2026-12-27:
+
+- **macOS dictation waived (known risk).** V1 relies on the automated
+  `insertText` and `insertReplacementText` tests in Chromium, Firefox and
+  WebKit. Dictation on a real Mac is documented as unverified, and the RC
+  device record marks the item "waived" unless a Mac result is submitted. No
+  remaining checklist item needs the owner's hardware.
+- **Live image provider checks waived (known risk).** The CKBox, CKFinder 3
+  and Uploadcare adapters ship tested only against mocked services and local
+  fakes. The [live check](LIVE_IMAGE_PROVIDER_QUALIFICATION.md) stays available
+  for anyone with accounts.
+- **Demo site.** The showcase is published on GitHub Pages by the manual
+  [Demo site workflow](../.github/workflows/pages.yml). This does not approve
+  package publication or the RC tag.
 
 ## How evidence is recorded
 
