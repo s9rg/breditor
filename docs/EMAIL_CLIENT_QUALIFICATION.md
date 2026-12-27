@@ -11,8 +11,14 @@ the new Outlook desktop app (Windows and Mac) and classic Outlook for Windows
 are not required for the V1 release. The kit still lists them as `waived`
 clients, so they can be checked if convenient; otherwise mark their rows `n/a`
 with a note such as "Waived for V1". The required owner-run checks are Apple
-Mail (macOS and iOS) and Gmail (web and app), and the feature stays `partial`
-in `docs/v1-readiness.json` until those are done.
+Mail (macOS and iOS) and Gmail (web and app).
+
+**All four required clients have passed (2026-12-27).** The records are in
+`docs/archive/qualification/` (`2026-12-24-email-client-apple-mail-macos.json`,
+`2026-12-27-email-client-gmail.json` and
+`2026-12-27-email-client-apple-mail-ios-light-scheme.json`). Each record covers
+the clients checked against its own corpus build, so its verdict reads
+`incomplete` for the others. Use this kit again when the email markup changes.
 
 Nothing in this kit sends mail or configures an account. The messages carry
 only reserved example addresses (`corpus@example.com`, `inbox@example.org`).

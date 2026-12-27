@@ -84,7 +84,7 @@ describe("email HTML export",()=>{
     const page={title:"News & notes",description:"Monthly",language:"en",direction:"ltr"} as const;
     const preset={width:640,background:"#EEF2F7",contentBackground:"#ffffff",preheader:"This month: <highlights> & more"};
     const html=value(exportEmailHtml(owner,source,{exportImage:options.exportImage,page,preset}));
-    expect(html.startsWith('<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'+
+    expect(html.startsWith('<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><meta name="color-scheme" content="light"><meta name="viewport" content="width=device-width, initial-scale=1">'+
       '<title>News &amp; notes</title><meta name="description" content="Monthly"></head><body style="margin:0;padding:0;background-color:#eef2f7">'+
       '<div data-breditor-email="preheader" style="display:none;max-height:0;overflow:hidden;mso-hide:all">This month: &lt;highlights&gt; &amp; more</div>'+
       '<table data-breditor-email="wrapper" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eef2f7" style="background-color:#eef2f7"><tr><td align="center" style="padding:24px 12px">'+
@@ -104,8 +104,16 @@ describe("email HTML export",()=>{
     expect(value(adapter.exportHtml(value(fragment).structuredJson))).toBe(value(adapter.exportHtml(source)));
     // Without a preset the page holds the content root directly; rtl pages align the column right.
     const plain=value(exportEmailHtml(owner,source,{exportImage:options.exportImage,page:{title:"T"}}));
-    expect(plain).toMatch(/^<!doctype html><html><head><meta charset="utf-8"><title>T<\/title><\/head><body><div data-breditor-email="content"/);
-    expect(value(importHtmlPage(owner,plain,options)).email).toBeUndefined();
+    expect(plain).toMatch(/^<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light"><title>T<\/title><\/head><body><div data-breditor-email="content"/);
+    const plainImport=importHtmlPage(owner,plain,options);
+    expect(plainImport.losses).toEqual([]);
+    expect(value(plainImport).email).toBeUndefined();
+    // Only the exact light declaration of an email page is ours; another one, or one on a foreign page, is reported.
+    const removed=[{code:"removed-content",count:1,effect:"loss"}];
+    expect(importHtmlPage(owner,plain.replace('content="light"','content="dark"'),options).losses).toEqual(removed);
+    expect(importHtmlPage(owner,'<html><head><meta name="color-scheme" content="light"><title>T</title></head><body><p>x</p></body></html>').losses).toEqual(removed);
+    // A fragment has no head to carry it.
+    expect(value(exportEmailHtml(owner,source,{exportImage:options.exportImage}))).not.toContain("color-scheme");
     expect(value(exportEmailHtml(owner,source,{page:{title:"T",direction:"rtl"},preset:{}}))).toContain('<td style="padding:24px;text-align:right">');
   });
 
@@ -298,13 +306,13 @@ describe("email HTML direction",()=>{
     /** The imported paragraph's own direction (the page dir becomes host metadata, not a block property). */
     const direction=(page:string)=>{
       const result=importHtmlPage(owner,page,options);
-      return {losses:result.losses,direction:JSON.parse(value(result).body.structuredJson).document.root.children[0].properties["breditor/block-direction"]};
+      return {losses:[...result.losses].sort((a,b)=>a.code.localeCompare(b.code)),direction:JSON.parse(value(result).body.structuredJson).document.root.children[0].properties["breditor/block-direction"]};
     };
     // Exact: the root dir repeats the page dir, so removing it loses nothing and nothing is reported.
     expect(direction(html)).toEqual({losses:[],direction:undefined});
     // Inexact roots are not stripped: they convert as ordinary HTML, so the marker (unsupported-attribute)
-    // and fixed root style (unsupported-style) are reported, and the root's own dir is kept.
-    const ordinary=(dirNotices:number)=>[{code:"style-approximation",count:1,effect:"loss"},
+    // fixed root style (unsupported-style) and the page's color-scheme tag (removed-content) are reported, and the root's own dir is kept.
+    const ordinary=(dirNotices:number)=>[{code:"removed-content",count:1,effect:"loss"},{code:"style-approximation",count:1,effect:"loss"},
       {code:"unsupported-attribute",count:1+dirNotices,effect:"loss"},{code:"unsupported-style",count:1,effect:"loss"}];
     const kept=[
       // The page dir disagrees with the root dir.

@@ -20,7 +20,7 @@ import {projectHeadingReferences} from "./heading_cross_references.js";
 import {responsiveImageSourceSet} from "./responsive_images.js";
 import type {ResolvedInterchangeOptions} from "./safe_url.js";
 import type {GeneralHtmlImportPolicy} from "./html_import.js";
-import {emailBodyStyle,emailColumnWidth,emailContent,emailLayout,emailViewport,resolveEmailPreset,type EmailHtmlOptions} from "./html_email.js";
+import {emailBodyStyle,emailColorScheme,emailColumnWidth,emailContent,emailLayout,emailViewport,resolveEmailPreset,type EmailHtmlOptions} from "./html_email.js";
 import {unwrapEmailPresentation} from "./html_email_import.js";
 import {htmlPageOpening,readHtmlPageMetadata,type HtmlPageMetadata,type ImportedHtmlPage} from "./html_page.js";
 import {exportMarkdownRoot,markdownHtml} from "./markdown.js";
@@ -137,7 +137,7 @@ export function exportEmailHtml(owner:InterchangeOwner,clipboardJson:string,opti
     const {exportImage,page,preset,generalHtml}=options;
     if(generalHtml!==undefined&&typeof generalHtml!=="boolean"||exportImage!==undefined&&typeof exportImage!=="function"||preset!==undefined&&page===undefined)fail("unsupported-content");
     const layout=preset===undefined?undefined:resolveEmailPreset(preset);
-    const opening=page===undefined?"":htmlPageOpening(page,layout?{head:emailViewport,bodyStyle:emailBodyStyle(layout)}:{});
+    const opening=page===undefined?"":htmlPageOpening(page,layout?{head:emailColorScheme+emailViewport,bodyStyle:emailBodyStyle(layout)}:{head:emailColorScheme});
     const {validate}=nativeInterchange(owner);
     sourceWithinBudget(clipboardJson);
     const admitted=validate.call(owner,clipboardJson),record=JSON.parse(admitted.structuredJson) as {document:{root:{children:Node[]}}};

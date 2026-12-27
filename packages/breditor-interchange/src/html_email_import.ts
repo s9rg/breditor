@@ -166,15 +166,16 @@ export function unwrapEmailPresentation(nodes:readonly HtmlNode[]):ResolvedEmail
     if(body&&isElement(body)&&body.tagName==="body"&&attribute(body,"style")===emailBodyStyle(found.preset))removeAttributes(body,["style"]);
     replace(table,[...found.cell.childNodes]);
   }
-  if(preset){
-    // The fixed responsive viewport the preset writes is presentation, not host metadata.
-    const head=all.find(node=>node.tagName==="head");
-    if(head)head.childNodes=head.childNodes.filter(node=>!(isElement(node)&&node.tagName==="meta"&&node.attrs.length===2&&
-      attribute(node,"name")==="viewport"&&attribute(node,"content")==="width=device-width, initial-scale=1"));
+  const roots=all.filter(node=>isContentRoot(node)&&!withinWrapper(node)),head=all.find(node=>node.tagName==="head");
+  if(head&&roots.length){
+    // The fixed light color scheme of every email page, and the responsive viewport the preset writes, are
+    // presentation, not host metadata.
+    const fixed=(node:HtmlNode,name:string,value:string)=>isElement(node)&&node.tagName==="meta"&&node.attrs.length===2&&
+      attribute(node,"name")===name&&attribute(node,"content")===value;
+    head.childNodes=head.childNodes.filter(node=>!fixed(node,"color-scheme","light")&&
+      !(preset&&fixed(node,"viewport","width=device-width, initial-scale=1")));
   }
-  for(const node of all){
-    if(isContentRoot(node)&&!withinWrapper(node))content(node);
-  }
+  for(const node of roots)content(node);
   return preset;
 }
 /**

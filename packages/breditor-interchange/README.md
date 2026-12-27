@@ -121,7 +121,10 @@ const email = exportEmailHtml(core, clipboard.structuredJson, {
 - Without `page`, the result is one content root fragment,
   `<div data-breditor-email="content" style="…">`. With `page`, the
   result is a complete page that uses the same head contract as
-  `exportHtmlPage`.
+  `exportHtmlPage`, plus `<meta name="color-scheme" content="light">`. The
+  exported colors assume a light page, so clients that honor the tag, such as
+  Apple Mail, show the message light in dark mode too. A host that wraps a
+  fragment in its own page should add the same tag.
 - `preset` requires `page`. It adds the responsive viewport tag, a full-width
   background table and a centered fixed-width content table. It can also add a
   hidden preheader that inbox previews show. `width` is 320 to 1200 CSS

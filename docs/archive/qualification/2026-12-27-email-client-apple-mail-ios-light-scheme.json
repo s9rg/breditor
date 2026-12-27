@@ -1,0 +1,430 @@
+{
+ "format": "breditor/email-client-qualification",
+ "formatVersion": 1,
+ "corpus": {
+  "manifestSha256": "a3b06529c93a8510c0c513be833b8e99bc61ebbdcb136716b3f90268a023ec73",
+  "build": {
+   "commit": "7e3a15d8eadedb1e64827400f2717f94d3dc9b84",
+   "dirty": false,
+   "richRuntimeSha256": "3bd3db94bf8bf15607e46d196fdd775ffd3a8115bfd8ede812990f9136ba9a64",
+   "exporter": "packages/breditor-interchange/src/index.ts exportEmailHtml",
+   "owner": "compileStandardRichProfileV6"
+  }
+ },
+ "checkedBy": "Claude (coordinator agent) for the owner, imap-copy into the Gmail label \"Breditor corpus\" via Apple Mail with only the subject and Message-ID changed; viewed on the owner's iPhone through iPhone Mirroring",
+ "date": "2026-12-27",
+ "clients": [
+  {
+   "id": "apple-mail-macos",
+   "required": true,
+   "version": "",
+   "method": ""
+  },
+  {
+   "id": "apple-mail-ios",
+   "required": true,
+   "version": "Apple Mail on iOS, Gmail account's \"Breditor corpus\" label (viewed via iPhone Mirroring, macOS 26.6.2); iOS version not read",
+   "method": "imap-copy"
+  },
+  {
+   "id": "gmail-web",
+   "required": true,
+   "version": "",
+   "method": ""
+  },
+  {
+   "id": "gmail-mobile",
+   "required": true,
+   "version": "",
+   "method": ""
+  },
+  {
+   "id": "outlook-web",
+   "required": false,
+   "version": "",
+   "method": ""
+  },
+  {
+   "id": "outlook-desktop",
+   "required": false,
+   "version": "",
+   "method": ""
+  },
+  {
+   "id": "outlook-classic-windows",
+   "required": false,
+   "version": "",
+   "method": ""
+  }
+ ],
+ "results": [
+  {
+   "client": "apple-mail-macos",
+   "document": "01-text-and-headings",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "02-lists",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "03-tables",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "04-images",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "05-links-code-quotes",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "06-alignment",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "07-rtl",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "08-layout-preset",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "09-no-preset",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-macos",
+   "document": "10-wide-table",
+   "result": "pending"
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "01-text-and-headings",
+   "result": "pass",
+   "notes": "System dark mode on; the message now stays light as authored. \"yellow highlight\" is dark text on yellow and easy to read (this failed before the color-scheme tag). Heading sizes, emphasis, sub/superscript, red text, 24 px and 12 px sizes and three families as in the phone reference. List row shows the preheader text, which is not visible in the body."
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "02-lists",
+   "result": "pass",
+   "notes": "System dark mode on; the message now stays light as authored. Three nested bullet levels, 1-3 with a/b, 7-8, I-II; task list shows a checked and an unchecked box above each label."
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "03-tables",
+   "result": "pass",
+   "notes": "System dark mode on; the message now stays light as authored. Thin borders without double lines, bold shaded header, right-aligned numbers, merged cell across two columns, caption \"Quarterly totals\"; fits the screen width."
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "04-images",
+   "result": "pass",
+   "notes": "System dark mode on; the message now stays light as authored. Embedded images shown without a prompt; banner scaled to the screen width with its caption; animation cycles (seen blue, then green); nothing overflows. Thumbnail link not tapped."
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "05-links-code-quotes",
+   "result": "pass",
+   "notes": "System dark mode on; the message now stays light as authored. Links blue and underlined; inline code monospace; code block keeps line breaks and indentation; quote left border, rule, details summary and body shown. Links not tapped."
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "06-alignment",
+   "result": "pass",
+   "notes": "System dark mode on; the message now stays light as authored. Left, centered, right, justified, start/end, double line height, indented paragraph and centered heading all correct."
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "07-rtl",
+   "result": "pass",
+   "notes": "System dark mode on; the message now stays light as authored. Hebrew right-aligned RTL, bullets and numbers on the right; English paragraph LTR and left-aligned; Arabic joined and right-aligned; table mirrored."
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "08-layout-preset",
+   "result": "pass",
+   "notes": "System dark mode on. The page stays dark blue and the column cream as authored (before the tag Mail inverted both). Column shrinks to the screen width without sideways scrolling; layout table side by side without grid lines. The preview line was read on the list row of the earlier 08, whose preheader is identical."
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "09-no-preset",
+   "result": "pass",
+   "notes": "System dark mode on; the message now stays light as authored. Content at the app's default margin without a page background or column; heading, text and list render normally."
+  },
+  {
+   "client": "apple-mail-ios",
+   "document": "10-wide-table",
+   "result": "pass",
+   "notes": "System dark mode on; the message now stays light as authored. No sideways scroll: the table shrinks to the screen width with narrow columns and wrapped words; all eight columns, header row, merged cell and nested two-cell table with thin borders; long address wraps; caption shown."
+  },
+  {
+   "client": "gmail-web",
+   "document": "01-text-and-headings",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-web",
+   "document": "02-lists",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-web",
+   "document": "03-tables",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-web",
+   "document": "04-images",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-web",
+   "document": "05-links-code-quotes",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-web",
+   "document": "06-alignment",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-web",
+   "document": "07-rtl",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-web",
+   "document": "08-layout-preset",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-web",
+   "document": "09-no-preset",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-web",
+   "document": "10-wide-table",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "01-text-and-headings",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "02-lists",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "03-tables",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "04-images",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "05-links-code-quotes",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "06-alignment",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "07-rtl",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "08-layout-preset",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "09-no-preset",
+   "result": "pending"
+  },
+  {
+   "client": "gmail-mobile",
+   "document": "10-wide-table",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-web",
+   "document": "01-text-and-headings",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-web",
+   "document": "02-lists",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-web",
+   "document": "03-tables",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-web",
+   "document": "04-images",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-web",
+   "document": "05-links-code-quotes",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-web",
+   "document": "06-alignment",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-web",
+   "document": "07-rtl",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-web",
+   "document": "08-layout-preset",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-web",
+   "document": "09-no-preset",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-web",
+   "document": "10-wide-table",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "01-text-and-headings",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "02-lists",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "03-tables",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "04-images",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "05-links-code-quotes",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "06-alignment",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "07-rtl",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "08-layout-preset",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "09-no-preset",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-desktop",
+   "document": "10-wide-table",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "01-text-and-headings",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "02-lists",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "03-tables",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "04-images",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "05-links-code-quotes",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "06-alignment",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "07-rtl",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "08-layout-preset",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "09-no-preset",
+   "result": "pending"
+  },
+  {
+   "client": "outlook-classic-windows",
+   "document": "10-wide-table",
+   "result": "pending"
+  }
+ ],
+ "summary": {
+  "pass": 10,
+  "fail": 0,
+  "na": 0,
+  "pending": 60
+ },
+ "verdict": "incomplete",
+ "problems": []
+}
