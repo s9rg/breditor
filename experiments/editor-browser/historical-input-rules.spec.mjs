@@ -207,6 +207,8 @@ test("a pinned f715175 explicit input-rule journal upgrades with keyboard rules,
 });
 
 test("a pinned f715175 typing-history input-rule journal upgrades with grouped keyboard rules, reopen and rollback",async({page})=>{
+ // Types the URL twice; in Firefox on hosted runners this took 38-50 s when it passed, and a slower runner exceeded 60 s.
+ test.setTimeout(120_000);
  expect(createHash("sha256").update(pinnedBytes).digest("hex")).toBe(pinnedSha256);
  const journal=pinned.typing.checkpoint;
  const opening={journal,journalRoom:pinned.typing.room,peer:"505",history:"typing-v1",slot:"pinned-typing"};
