@@ -60,7 +60,7 @@ describe("email HTML export",()=>{
     expect(html).toContain(' type="a" style="margin:0 0 16px;padding:0 0 0 28px;list-style-type:lower-alpha">');
     expect(html).toContain(' reversed style="margin:0 0 16px;padding:0 0 0 28px;list-style-type:upper-roman">');
     // Logical alignment carries a physical fallback for clients without logical values.
-    expect(html).toContain("white-space:pre-wrap;text-align:left;text-align:start;margin-inline-start:2em;line-height:150%");
+    expect(html).toContain("white-space:pre-wrap;text-align:left;text-align:start;margin-left:2em;margin-inline-start:2em;line-height:150%");
     expect(html).toContain("white-space:pre-wrap;text-align:left;text-align:end;direction:rtl");
     expect(html).toContain("font-family:system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif");
     // An authored text color keeps precedence over the decorative link color.
@@ -216,6 +216,31 @@ describe("email HTML direction",()=>{
     // An auto page is resolved only by the client, so inheriting blocks get no physical fallback.
     {page:"auto",root:' dir="auto"',body:p("s","text-align:start")+p("e","text-align:end")},
   ] as const;
+
+  it("repeats an indent as a physical margin on its start side, and re-imports exactly",()=>{
+    const {owner,adapter,options,transfer}=staging();
+    const source=transfer('<p style="margin-inline-start:2em">i</p><p dir="rtl" style="margin-inline-start:4em">r</p><p dir="ltr" style="margin-inline-start:2em">l</p>'+
+      '<p dir="auto" style="margin-inline-start:2em">a</p>');
+    const expected={
+      ltr:p("i","margin-left:2em;margin-inline-start:2em"),
+      rtl:p("i","margin-right:2em;margin-inline-start:2em"),
+      // An auto page is resolved only by the client, so an inheriting block gets no physical margin.
+      auto:p("i","margin-inline-start:2em"),
+    } as const;
+    for(const direction of ["ltr","rtl","auto"] as const){
+      const metadata={title:"T",direction},html=value(exportEmailHtml(owner,source,{page:metadata,preset:{}}));
+      // Gmail drops `margin-inline-start`; the physical margin keeps the indent there.
+      expect(html).toContain(expected[direction]+p("r","direction:rtl;text-align:right;margin-right:4em;margin-inline-start:4em",' dir="rtl"')+
+        p("l","direction:ltr;text-align:left;margin-left:2em;margin-inline-start:2em",' dir="ltr"')+p("a","margin-inline-start:2em",' dir="auto"'));
+      const imported=importHtmlPage(owner,html,options);
+      expect(imported.losses).toEqual([]);
+      const reimported=value(imported).body.structuredJson;
+      expect(value(adapter.exportHtml(reimported))).toBe(value(adapter.exportHtml(source)));
+      expect(value(exportEmailHtml(owner,reimported,{page:metadata,preset:{}}))).toBe(html);
+    }
+    // Outside an exact email root a physical margin is an ordinary unsupported style.
+    expect(adapter.importHtml('<p style="margin-left:2em;margin-inline-start:2em">x</p>',{kind:"flow"}).losses.length).toBeGreaterThan(0);
+  });
 
   it("aligns a block with its own direction and no alignment to its own start, and re-imports exactly",()=>{
     const {owner,adapter,options,transfer}=staging();
