@@ -414,9 +414,22 @@ these files statically: the hardening directives, that the unit and the image
 run the same `serve-documents` flags as the relay's usage line, the non-root
 user and read-only root, and that the system-call filter keeps what the workers
 need. Where `systemd-analyze` is installed it also runs `verify` and
-`security --offline` on the unit and requires an exposure level below 3.0. No
-CI job builds the image or boots the unit on a real host; that remains part of
-the public deployment qualification.
+`security --offline` on the unit and requires an exposure level below 3.0.
+
+The `Relay Linux deployment` workflow tests both on a hosted x64 Linux virtual
+machine, whenever a pull request changes the deployment files and on demand:
+
+- it installs the unit on the machine itself as described above, and checks the
+  confined service, its restart, reload and stop, every way a bad login token
+  is refused, tenant isolation, each tenant and address limit, revocation,
+  certificate renewal, and the metrics;
+- it loads the alert rules above into a Prometheus server that scrapes the
+  deployed relay, and checks that each rule evaluates and that a restart and a
+  stop raise their alerts;
+- it runs the Compose service, the relay behind nginx and Caddy, and the
+  [storage restore rehearsal](STORAGE_RESTORE_REHEARSAL.md) with S3 backups.
+
+The image it builds has a Debian runtime stage in place of distroless.
 
 `scripts/relay-deploy-dry-run.mjs` is a local Docker dry run of both (see
 `experiments/relay/deploy/test/README`): it runs the Compose service from the

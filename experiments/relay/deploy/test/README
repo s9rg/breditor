@@ -36,6 +36,10 @@ Limits of a container: the systemd host runs --privileged (Docker's seccomp prof
 capability drop do not apply inside it; the unit's own sandboxing does), on Docker Desktop's
 LinuxKit kernel, and on the Docker host's architecture. It is not the owner's Linux x64 VM.
 
+On a disposable Linux machine booted with systemd, `--host` installs the unit on the machine itself
+and also runs the login, limit and monitoring checks (scripts/relay-deploy-controls.mjs). The
+"Relay Linux deployment" workflow does this on a hosted x64 virtual machine.
+
 The systemd host masks systemd-binfmt.service: inside a privileged container it would flush the
 Docker VM's binfmt_misc handlers at boot (Docker Desktop's Rosetta and QEMU), breaking every later
 foreign-architecture exec in every container until Docker Desktop restarts.

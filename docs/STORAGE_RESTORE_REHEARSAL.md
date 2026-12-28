@@ -310,7 +310,9 @@ as shipped.
 
 **What it does not show.**
 - A real VM's kernel. The kernel is Docker Desktop's arm64 LinuxKit kernel.
-- The V1 x86-64 binary under the full rehearsal (see the arm64 run below).
+- The V1 x86-64 binary, when it runs on Apple Silicon (see the arm64 run below). The `Relay Linux
+  deployment` workflow runs the same rehearsal natively on an x86-64 Linux machine, with the exact
+  reference unit.
 - Local SSD. The rooms volume is a file-backed virtual disk.
 - A remote object store. MinIO runs on the same Docker VM.
 - An unprivileged host. The systemd host is privileged, so Docker's own

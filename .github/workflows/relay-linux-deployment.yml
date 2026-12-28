@@ -3,9 +3,18 @@
   "run-name": "Relay Linux deployment / ${{ github.sha }}",
   "on": {
     "workflow_dispatch": {},
-    "push": {
+    "pull_request": {
       "branches": [
-        "claude/relay-linux-deployment"
+        "main"
+      ],
+      "paths": [
+        ".github/workflows/relay-linux-deployment.yml",
+        "experiments/relay/deploy/**",
+        "scripts/relay-deploy-*",
+        "scripts/relay-proxy-dry-run*",
+        "scripts/relay-proxy-dry-run/**",
+        "scripts/remote-rehearsal-docker/**",
+        "docs/PRIVATE_RELAY_DEPLOYMENT.md"
       ]
     }
   },
