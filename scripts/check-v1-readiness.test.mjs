@@ -175,6 +175,7 @@ test("reviewed readiness refuses removed or renamed required release gates", () 
 test("passed gates cannot hide missing feature groups", () => {
   const audit = load();
   for (const row of audit.gates) row.status = "passed";
+  audit.features[0].status = "partial";
   assert.equal(summarizeAudit(audit).ledgerComplete, false);
 });
 
@@ -206,13 +207,14 @@ test("final-rc acceptance keeps naming the manual device, OS-input and native Sa
   }
 });
 
-test("final-rc acceptance states the owner's Windows IME waiver (2026-12-23)", () => {
+test("final-rc acceptance states the owner's waivers (Windows IME 2026-12-23, macOS dictation 2026-12-27)", () => {
   assert.ok(!finalRcManualChecks.includes("Windows IME"), "Windows IME is waived, not a required manual check");
+  assert.ok(!finalRcManualChecks.includes("macOS dictation"), "macOS dictation is waived, not a required manual check");
   for (const waiver of finalRcWaivedChecks) {
     const audit = load();
     const finalRc = audit.gates.find(row => row.id === "final-rc");
     assert.ok(finalRc.acceptance.includes(waiver), `checked-in final-rc acceptance states ${waiver}`);
-    finalRc.acceptance = finalRc.acceptance.replaceAll(waiver, "Windows IME composition is required");
+    finalRc.acceptance = finalRc.acceptance.replaceAll(waiver, "the check is required");
     assert.throws(() => validateAudit(audit), new RegExp(`final-rc acceptance must state the owner waiver: ${waiver}$`));
   }
 });

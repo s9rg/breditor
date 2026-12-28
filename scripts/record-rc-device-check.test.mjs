@@ -8,7 +8,7 @@ import {test} from "node:test";
 import {buildRecord,resultFiles} from "./record-rc-device-check.mjs";
 import {createHandler,buildInfo,readPage} from "./rc-device-check.mjs";
 import {
- profileSteps,seedBlocks,seedText,runCheck,stepIds,releaseChecklist,windowsImeWaiver,validateResult,repeatedRun,guessProfile,resultFormat,
+ profileSteps,seedBlocks,seedText,runCheck,stepIds,releaseChecklist,windowsImeWaiver,macosDictationWaiver,validateResult,repeatedRun,guessProfile,resultFormat,
 } from "../experiments/rc-device-check/steps.mjs";
 import {createServer} from "node:http";
 
@@ -161,9 +161,14 @@ test("failures, notes, disagreements, missing devices, waivers and mixed builds 
  const failedWindows=buildRecord([...all().slice(0,3),result("windows",{outcome:id=>id==="gap-typing"?"fail":"pass"})],{date:"2027-01-05"});
  assert.equal(failedWindows.checklist.find(item=>item.id==="os-input-windows-ime").status,"failed","a Windows result is still recorded");
  const open=buildRecord([result("ios"),result("android")],{date:"2027-01-05"});
- assert.equal(open.verdict,"open");
- assert.equal(open.checklist.find(item=>item.id==="os-input-macos-dictation").status,"open");
- assert.equal(releaseChecklist.filter(item=>item.waiver).map(item=>item.id).join(),"os-input-windows-ime","only the Windows IME item is waived");
+ // Owner decision 2026-12-27: without a Mac result the dictation item is waived too.
+ assert.equal(open.verdict,"passed");
+ const dictation=open.checklist.find(item=>item.id==="os-input-macos-dictation");
+ assert.equal(dictation.status,"waived");
+ assert.equal(dictation.waiver,macosDictationWaiver);
+ assert.match(macosDictationWaiver,/2026-12-27.*unverified/u);
+ assert.equal(buildRecord([result("ios")],{date:"2027-01-05"}).verdict,"open","a missing Android result still blocks");
+ assert.equal(releaseChecklist.filter(item=>item.waiver).map(item=>item.id).join(),"os-input-macos-dictation,os-input-windows-ime","only macOS dictation and the Windows IME are waived");
  const dirty=buildRecord([...all().slice(0,3),result("windows",{dirty:true})],{date:"2027-01-05"});
  assert.equal(dirty.verdict,"open","a dirty build cannot pass");
  assert.ok(dirty.issues.some(issue=>/uncommitted/.test(issue)));

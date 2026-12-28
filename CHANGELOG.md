@@ -6,6 +6,12 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Known limits for 0.3.0-rc.1: the CKBox, CKFinder 3 and Uploadcare image
+  adapters are tested only against mocked services, not live accounts; macOS
+  dictation and Windows IME input are tested only with simulated events, not on
+  real hardware.
+- Demos: the examples and developer demo pages share one light and dark look
+  and fit phones. The showcase can be published on GitHub Pages.
 - Safari (iOS autocorrect and macOS spelling corrections): accepting a
   correction now replaces the word instead of deleting it. WebKit sends the
   replacement in the input event's `dataTransfer` with `data` empty; the rich

@@ -32,12 +32,13 @@ const requiredReleaseGates = [
  * Manual release-checklist items (V1_RELEASE_PLAN.md, owner decisions 2026-12-08 and 2026-12-12) that no CI
  * stage covers. The final-rc acceptance must keep naming them so the audit output shows them until the RC.
  */
-export const finalRcManualChecks = ["physical iOS", "physical Android", "macOS dictation", "native Safari"];
+export const finalRcManualChecks = ["physical iOS", "physical Android", "native Safari"];
 /**
  * Manual checks the owner waived for V1. The final-rc acceptance must keep stating each waiver so the audit
  * output shows what is unverified. Owner decision 2026-12-23: Windows IME composition on real hardware.
+ * Owner decision 2026-12-27: macOS dictation on real hardware.
  */
-export const finalRcWaivedChecks = ["Windows IME composition is waived"];
+export const finalRcWaivedChecks = ["Windows IME composition is waived", "macOS dictation is waived"];
 const identifier = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const text = value => typeof value === "string" && value.trim().length > 0;

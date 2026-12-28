@@ -7,16 +7,16 @@
 <script type="importmap">{"imports":{"@breditor/browser/presentation":"/presentation/presentation.js"}}</script>
 <style>
 *{box-sizing:border-box}
-body{margin:auto;max-width:58rem;padding:clamp(1rem,5vw,3.5rem);background:#eef4f2;color:#173d37;font:1rem/1.5 system-ui,sans-serif}
-a{color:#235e53;text-underline-offset:.2em}
+body{margin:auto;max-width:58rem;padding:clamp(1rem,5vw,3.5rem)}
 h1{margin:1rem 0 .35rem;font-size:clamp(2rem,6vw,3.15rem);line-height:1.1;letter-spacing:-.04em}
 header p{max-width:38rem}
-.skip-link{position:absolute;inset-block-start:8px;inset-inline-start:8px;transform:translateY(-200%);padding:.35rem .65rem;background:#fff;border-radius:.25rem}
-.skip-link:focus{position:relative;display:inline-block;inset:auto;transform:none;margin-bottom:.75rem;outline:2px solid #235e53;outline-offset:2px}
-[data-breditor-rich] details{border:1px solid #c9ded7;border-radius:.6rem;background:#f5faf7}
+.skip-link{position:absolute;inset-block-start:8px;inset-inline-start:8px;transform:translateY(-200%);padding:.35rem .65rem;border-radius:.25rem}
+.skip-link:focus{position:relative;display:inline-block;inset:auto;transform:none;margin-bottom:.75rem;outline:2px solid var(--demo-accent);outline-offset:2px}
+[data-breditor-rich] details{border:1px solid var(--demo-border);border-radius:.6rem;background:var(--demo-bg-subtle)}
 [data-breditor-rich] summary{font-weight:650}
-[data-breditor-rich] summary:focus-within{outline:2px solid #235e53}
+[data-breditor-rich] summary:focus-within{outline:2px solid var(--demo-accent)}
 </style>
+{{theme}}
 </head>
 <body>
 <a class="skip-link" href="#section-editor">Skip to section editor</a>

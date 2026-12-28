@@ -19,14 +19,15 @@ export const App=defineComponent({
   // v-if flip does: the pending opening is aborted and exactly one owner remains.
   const remount=async():Promise<void>=>{shown.value=false;phase.value="starting";await nextTick();shown.value=true;};
   const next=():void=>{documentNumber.value+=1;phase.value="starting";};
-  return ()=>h("main",[
-   h("h1","Breditor Vue 3 example"),
-   h("p",["Document ",h("output",{id:"document"},String(documentNumber.value))," · Phase: ",h("output",{id:"status","aria-live":"polite"},shown.value?phase.value:"unmounted")]),
-   h("p",[
+  return ()=>[h("header",{class:"ex-header"},["Breditor ",h("span","Vue 3")]),h("main",{class:"ex-main"},[
+   h("h1","At home in Vue"),
+   h("p",{class:"ex-lead"},"Read-only is an ordinary prop, a new key opens another document, and unmounting cleans everything up."),
+   h("div",{class:"ex-controls"},[
     h("label",[h("input",{id:"read-only",type:"checkbox",checked:readOnly.value,onChange:(event:Event)=>{readOnly.value=(event.target as HTMLInputElement).checked;}})," Read-only"]),
-    " ",h("button",{id:"toggle",type:"button",onClick:toggle},shown.value?"Unmount":"Mount"),
-    " ",h("button",{id:"remount",type:"button",onClick:remount},"Remount during startup"),
-    " ",h("button",{id:"next",type:"button",onClick:next},"Open another document"),
+    h("button",{id:"toggle",type:"button",onClick:toggle},shown.value?"Unmount":"Mount"),
+    h("button",{id:"remount",type:"button",onClick:remount},"Remount during startup"),
+    h("button",{id:"next",type:"button",onClick:next},"Open another document"),
+    h("span",{class:"ex-status"},["Document ",h("output",{id:"document"},String(documentNumber.value))," · ",h("output",{id:"status","aria-live":"polite"},shown.value?phase.value:"unmounted")]),
    ]),
    shown.value?h(BreditorVueEditor,{
     // A new key is the only way to apply a new initial document: it disposes the old owner.
@@ -37,6 +38,6 @@ export const App=defineComponent({
     onChange:()=>{props.log.changes+=1;},
     onError:(error:unknown)=>{props.log.errors.push(String(error));phase.value="failed";},
    }):null,
-  ]);
+  ])];
  },
 });

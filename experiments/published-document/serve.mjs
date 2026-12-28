@@ -1,4 +1,5 @@
 import {createServer} from "node:http";
+import {demoTheme} from "../demo-theme.mjs";
 import {renderStaticDocument} from "@breditor/editor/static";
 
 const text=value=>({kind:"text",text:value,formats:[]});
@@ -51,30 +52,29 @@ const document={
 
 const styles=`
 *{box-sizing:border-box}
-body{margin:0;background:#eef4f2;color:#192e2b;font:1rem/1.6 system-ui,sans-serif}
-main{margin:clamp(1rem,5vw,4rem) auto;max-width:50rem;background:white;border:1px solid #c9d9d3;border-radius:1rem;padding:clamp(1.15rem,5vw,3.5rem)}
+body{margin:0;font-size:1rem}
+main{margin:clamp(1rem,5vw,4rem) auto;max-width:50rem;background:var(--demo-bg);border:1px solid var(--demo-border);border-radius:1rem;padding:clamp(1.15rem,5vw,3.5rem)}
 header h1{margin:.3rem 0;font-size:clamp(2rem,6vw,3.35rem);line-height:1.1;letter-spacing:-.045em}
-header p{color:#405b54;margin:.55rem 0 1.65rem}
+header p{margin:.55rem 0 1.65rem}
 header nav{display:flex;flex-wrap:wrap;gap:.5rem}
 header .paper-size{font-size:.875rem;font-weight:650}
-header a{padding:.28rem .75rem;border:1px solid #c9d9d3;border-radius:.45rem}
-header a[aria-current=page]{background:#dbece3;font-weight:650}
-a{color:#205e4e;text-underline-offset:.22em}
-a:focus-visible{outline:2px solid #1a6653;outline-offset:3px}
-.skip-link{position:absolute;inset-block-start:.5rem;inset-inline-start:.5rem;transform:translateY(-200%);padding:.4rem .7rem;background:#fff;z-index:1}
+header a{padding:.28rem .75rem;border:1px solid var(--demo-border-strong);border-radius:999px;text-decoration:none;font-size:.875rem}
+header a[aria-current=page]{background:var(--demo-accent-bg);color:var(--demo-accent-ink);font-weight:600}
+.skip-link{position:absolute;inset-block-start:.5rem;inset-inline-start:.5rem;transform:translateY(-200%);padding:.4rem .7rem;z-index:1}
 .skip-link:focus{transform:none}
-[data-breditor-static] nav{padding:.75rem 1.1rem;background:#edf5f0;border:1px solid #d3e2da;border-radius:.6rem}
+[data-breditor-static] nav{padding:.75rem 1.1rem;background:var(--demo-bg-subtle);border:1px solid var(--demo-border);border-radius:.75rem}
 [data-breditor-static] nav h2{margin:0;font-size:1.05rem}
 [data-breditor-static] nav ol{margin:.4rem 0 0;padding-inline-start:1.2rem}
 [data-breditor-static] h2{line-height:1.25;margin:1.6rem 0 .55rem}
 [data-breditor-static] p{margin:.45rem 0}
-pre{background:#f4f7fa;border:1px solid #d6e0e7;border-radius:.55rem;padding:.85rem 1rem;overflow:auto;line-height:1.55}
+pre{background:var(--demo-code-bg);border:1px solid var(--demo-border);border-radius:.75rem;padding:.85rem 1rem;overflow:auto;line-height:1.55}
 [data-breditor-static] table{width:100%;border-collapse:collapse;margin-block:1.5rem}
-[data-breditor-static] :is(th,td){border:1px solid #c9d9d3;padding:.25rem .65rem;text-align:start}
-[data-breditor-static] th{background:#edf5f0}
-[data-breditor-static] caption{padding-top:.4rem;color:#405b54;font-size:.875rem}
+[data-breditor-static] :is(th,td){border:1px solid var(--demo-border-strong);padding:.25rem .65rem;text-align:start}
+[data-breditor-static] th{background:var(--demo-bg-subtle)}
+[data-breditor-static] caption{padding-top:.4rem;color:var(--demo-text-muted);font-size:.875rem}
 @media print{
- body{background:#fff}
+ :root{color-scheme:light}
+ html,html body{background:#fff}
  main{margin:0;padding:0;border:0;max-width:none}
  .skip-link,header nav,header .paper-size{display:none}
  pre{white-space:pre-wrap;overflow:visible}
@@ -93,6 +93,7 @@ function page(mode,render=renderStaticDocument){
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width, initial-scale=1">
  <title>Retry policy · Published Breditor document</title>
+ ${demoTheme}
  <style>${styles}</style>
 </head>
 <body>

@@ -1,4 +1,5 @@
 import {readFileSync} from "node:fs";
+import {demoTheme} from "../demo-theme.mjs";
 
 export function codeDemoResources(mode, importMap) {
  const shared = mode === "shared";
@@ -10,6 +11,7 @@ export function codeDemoResources(mode, importMap) {
 <title>Code highlighting · Breditor</title>
 ${importMap}
 <link rel="stylesheet" href="/code-demo.css">
+${demoTheme}
 <body data-code-demo="${mode}">
  <a class="skip-link" href="#code-editors">Skip to code editors</a>
  <header>

@@ -314,10 +314,14 @@ export function runCheck(stepId,state){
 // fails is still recorded as such; without one the item is "waived" with this reason.
 export const windowsImeWaiver="Owner decision 2026-12-23: waived for V1. V1 relies on the automated composition-event tests in Chromium, Firefox and WebKit; Windows IME composition on real hardware is unverified.";
 
+/** The macOS dictation item's standing owner waiver (2026-12-27); like Windows, a real result still counts. */
+export const macosDictationWaiver="Owner decision 2026-12-27: waived for V1. V1 relies on the automated insertText and insertReplacementText tests in Chromium, Firefox and WebKit; macOS dictation on real hardware is unverified.";
+
 export const releaseChecklist=Object.freeze([
  {id:"touch-block-drag-ios",title:"Long-press block drag on a physical iOS device",profile:"ios",steps:["block-drag","block-drag-undo"]},
  {id:"touch-block-drag-android",title:"Long-press block drag on a physical Android device",profile:"android",steps:["block-drag","block-drag-undo"]},
- {id:"os-input-macos-dictation",title:"macOS dictation replaces a selected image and types at a gap",profile:"macos",steps:["image-replace","image-undo","gap-typing"]},
+ {id:"os-input-macos-dictation",title:"macOS dictation replaces a selected image and types at a gap",profile:"macos",steps:["image-replace","image-undo","gap-typing"],
+  waiver:macosDictationWaiver},
  {id:"os-input-ios-keyboard",title:"iOS soft keyboard replaces a selected image and types at a gap",profile:"ios",steps:["image-replace","image-undo","gap-typing"]},
  {id:"os-input-android-keyboard",title:"Android soft keyboard replaces a selected image and types at a gap",profile:"android",steps:["image-replace","image-undo","gap-typing"]},
  {id:"os-input-windows-ime",title:"Windows IME (Japanese or Chinese) replaces a selected image and types at a gap",profile:"windows",steps:["image-replace","image-undo","gap-typing"],

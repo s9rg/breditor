@@ -1,5 +1,8 @@
 # Live image provider qualification
 
+**Waived for V1 (owner decision 2026-12-27).** V1 ships these adapters without
+a run against real accounts. The check below is optional.
+
 The `advanced-images` feature is qualified everywhere except against real
 provider accounts. The CKBox, CKFinder 3 and Uploadcare adapters have been
 tested only with mocked services and routed pickers (see

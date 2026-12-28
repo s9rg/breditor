@@ -1,6 +1,7 @@
 import {createApp} from "vue";
 import {createLocalProfile} from "@breditor/editor";
 import {App,type VueDemoLog} from "./App.js";
+import "./theme.css";
 
 // Read the exact compiled schema binding once, then build seed documents synchronously.
 const profile=await createLocalProfile();

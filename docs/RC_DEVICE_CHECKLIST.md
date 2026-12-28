@@ -10,7 +10,7 @@ page lists those checks, the exact steps and how long they take. The
 |---|---|---|
 | Long-press block drag | one physical iPhone or iPad (the iOS Simulator is accepted by owner decision 2026-12-24), one physical Android phone (the Android Emulator is accepted by owner decision 2026-12-26) | `block-drag`, `block-drag-undo` |
 | Soft keyboard replaces a selected image and types at a gap | the same two phones (the iOS Simulator's software keyboard is accepted for iOS, owner decision 2026-12-24; Gboard in the Android Emulator is accepted for Android, owner decision 2026-12-26) | `image-replace`, `image-undo`, `gap-typing` |
-| macOS dictation replaces a selected image and types at a gap | a Mac | `image-replace`, `image-undo`, `gap-typing` |
+| macOS dictation replaces a selected image and types at a gap | **waived for V1** (owner decision 2026-12-27); optional on a Mac | `image-replace`, `image-undo`, `gap-typing` |
 | Windows IME (Japanese or Chinese) replaces a selected image and types at a gap | **waived for V1** (owner decision 2026-12-23); optional on a Windows PC or VM | `image-replace`, `image-undo`, `gap-typing` |
 | Native Safari clipboard and two-tab autosave | the Mac, in Safari | separate: `scripts/qualify-native-safari.mjs`, or automated with `scripts/qualify-native-safari-webdriver.mjs` ([manual clipboard qualification](MANUAL_CLIPBOARD_QUALIFICATION.md#run-the-safari-trials-automatically)) |
 
@@ -29,8 +29,8 @@ Simulator on the check computer instead of on a physical iPhone or iPad. See
 2026-12-26).** The two Android checklist items, `touch-block-drag-android` (`block-drag`,
 `block-drag-undo`) and `os-input-android-keyboard` (`image-replace`, `image-undo`, `gap-typing`),
 may run in Chrome with Gboard in the Android Emulator on the check computer instead of on a
-physical phone. See [Android Emulator](#android-emulator-chrome-about-30-minutes) below. macOS
-dictation and the native Safari trials are unchanged.
+physical phone. See [Android Emulator](#android-emulator-chrome-about-30-minutes) below. The
+native Safari trials are unchanged.
 
 ## The kit
 
@@ -226,14 +226,13 @@ between the freeze and the tag. Triage every issue before the RC is tagged.
 | Agent or owner | Build and start the kit at the RC commit | 10 (mostly the Wasm build) |
 | Agent or owner | iPhone or iPad, or the iOS Simulator (owner decision 2026-12-24) | 20 on a device plus 5 to add keyboards the first time; about 15 in the Simulator |
 | Agent or owner | Android phone, or the Android Emulator (owner decision 2026-12-26) | 20 on a phone plus 5 to add keyboards the first time; about 30 in the emulator |
-| Owner | Mac dictation | 8 |
+| Owner | Mac dictation (optional; waived for V1) | 8, if wanted |
 | Owner | Windows IME (optional; waived for V1) | 10, if a Windows machine is available |
 | Owner | Native Safari trials (separate script) | 15 |
 | Agent or owner | Record and add to the open ledger PR | 5 |
 
-About 65 minutes of owner time in all, or about 75 with the optional Windows check. With the iOS
-Simulator run by an agent, about 45 minutes of owner time; with the Android Emulator also run by an
-agent, about 20.
+About 57 minutes in all without the optional dictation and Windows checks. With the iOS Simulator,
+the Android Emulator and the automated Safari trials run by an agent, no owner time is needed.
 
 ## What emulation does and does not show
 

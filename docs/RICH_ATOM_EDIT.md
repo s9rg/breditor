@@ -114,8 +114,9 @@ stock local and shared controllers then route it like this:
 This is qualified with simulated input in Chromium, Firefox and WebKit on macOS
 (owner decision 2026-12-12). Chromium also runs a real IME through the DevTools
 protocol. The specs are `experiments/rich-browser/atom-os-input.spec.mjs` and
-`experiments/shared-browser/atom-os-input-shared.spec.mjs`. Physical dictation,
-mobile keyboards and a Windows IME are a release-candidate check
+`experiments/shared-browser/atom-os-input-shared.spec.mjs`. Mobile keyboards are
+a release-candidate check; physical dictation and a Windows IME are waived for
+V1 and unverified
 ([V1 release plan](V1_RELEASE_PLAN.md#known-risks-and-manual-checks)).
 
 V1 stock atom behavior is not switched to these new routes. Hosts may explicitly

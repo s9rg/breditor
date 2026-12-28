@@ -1,6 +1,5 @@
 /* Only the experimental page changes block typography. */
 [data-breditor-editor-root] :is(h1, h2, h3, h4, h5, h6) {
-  color: #19392d;
   line-height: 1.25;
   margin: 1em 0 0.5em;
 }

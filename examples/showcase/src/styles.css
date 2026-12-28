@@ -524,7 +524,7 @@ html [data-breditor-mention][hidden] { display: none !important; }
   animation: none;
 }
 /* Forms near the right edge open towards the left. */
-#editor .breditor-toolbar-row > details.breditor-inline-control:nth-last-child(-n + 6)[open]::details-content,
+#editor .breditor-toolbar-row > details.breditor-inline-control:nth-last-child(-n + 8)[open]::details-content,
 #editor [data-breditor-context-ui="selection-toolbar"] > details.breditor-inline-control:nth-last-child(-n + 4)[open]::details-content {
   inset-inline-start: auto;
   inset-inline-end: 0;
@@ -1019,6 +1019,22 @@ html [role="listbox"]:not(:empty) + :is([data-slash-status], [data-mention-statu
   background: var(--sc-accent-bg);
   color: var(--sc-accent-ink);
   font-weight: var(--sc-weight-medium);
+}
+
+/* Touch: every control is at least 44 px, and 16 px fields keep iOS Safari from zooming the page on focus. */
+@media (pointer: coarse) {
+  .sc-header__actions { gap: 0; }
+  .sc-icon-button, .sc-docs { min-width: 44px; height: 44px; }
+  .sc-wordmark { min-height: 44px; }
+  #editor .breditor-rich-toolbar { padding: var(--sc-space-1) var(--sc-space-2); }
+  #editor .breditor-toolbar-separator { margin: 0 var(--sc-space-1); }
+  #editor :is(.breditor-rich-toolbar, [data-breditor-context-ui]) :is(button, summary):not(.sc-swatch, .sc-upload) { min-width: 44px; height: 44px; }
+  #editor :is(.breditor-toolbar-popup, [data-breditor-context-ui="menu"]) :is(.breditor-inline-control > button, .breditor-inline-control > summary, .breditor-toolbar-group > button) { height: 44px; }
+  #editor details.breditor-inline-control > button[data-rich-action],
+  #editor [data-breditor-shortcut-help] [data-close] { height: 44px; }
+  #editor details.breditor-inline-control :is(input:not([type="checkbox"], [type="radio"]), select) { height: 44px; font-size: 16px; }
+  #editor .sc-swatches { grid-template-columns: repeat(4, 44px); }
+  #editor .sc-swatch { width: 44px; height: 44px; }
 }
 
 /* Reduced motion: keep every state change, drop the movement. */

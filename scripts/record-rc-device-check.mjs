@@ -3,7 +3,8 @@
 //   node scripts/record-rc-device-check.mjs target/rc-device-check/results
 //   node scripts/record-rc-device-check.mjs a.json b.json --date 2027-01-05 --waive os-input-ios-keyboard="Owner waiver 2027-01-04: reason"
 //
-// The Windows IME item carries a standing owner waiver (2026-12-23, `windowsImeWaiver` in steps.mjs).
+// The Windows IME item carries a standing owner waiver (2026-12-23, `windowsImeWaiver` in steps.mjs),
+// and so does the macOS dictation item (2026-12-27, `macosDictationWaiver`).
 //
 // The record goes to docs/archive/qualification/<date>-rc-device-check.json. The tester's outcome is
 // the result of each step. The editor check is recomputed here from the recorded editor state with the

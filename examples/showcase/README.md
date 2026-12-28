@@ -13,6 +13,17 @@ npm run demo:reference  # the older React example page
 `tests/framework-examples` (`npm run test:examples:frameworks`, tag
 `@showcase`) and runs in Chromium, Firefox and WebKit.
 
+## Publish it on GitHub Pages
+
+The page is static: it needs no server, and edits stay in the visitor's
+browser. The [Demo site workflow](../../.github/workflows/pages.yml) builds it
+for `/<repository>/` and publishes it. It runs only by hand, from `main`, and
+needs Pages turned on once with GitHub Actions as the source:
+
+```sh
+gh workflow run pages.yml --ref main
+```
+
 ## What it shows
 
 - A sticky, borderless one-row toolbar. Undo and Redo come first, then text

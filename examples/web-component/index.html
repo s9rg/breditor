@@ -2,24 +2,26 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)" />
     <title>Breditor · Custom Element example</title>
   </head>
   <body>
-    <main>
-      <h1>&lt;breditor-editor&gt; example</h1>
-      <p>
-        Phase: <output id="status" aria-live="polite">idle</output>
-        · Changes: <output id="changes">0</output>
-      </p>
-      <p>
+    <header class="ex-header">Breditor <span>Custom element</span></header>
+    <main class="ex-main">
+      <h1>One tag, any stack</h1>
+      <p class="ex-lead"><code>&lt;breditor-editor&gt;</code> keeps its text and Undo history when it moves in the page, or leaves and comes back.</p>
+      <div class="ex-controls">
         <label><input id="read-only" type="checkbox" /> Read-only</label>
         <button id="move" type="button">Move to the other slot</button>
         <button id="detach" type="button">Detach</button>
         <button id="attach" type="button">Reattach</button>
-      </p>
-      <section id="slot-a" aria-label="Slot A"></section>
-      <section id="slot-b" aria-label="Slot B"></section>
+        <span class="ex-status"><output id="status" aria-live="polite">idle</output> · Changes: <output id="changes">0</output></span>
+      </div>
+      <section class="ex-slot" id="slot-a" aria-label="Slot A"></section>
+      <section class="ex-slot" id="slot-b" aria-label="Slot B"></section>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

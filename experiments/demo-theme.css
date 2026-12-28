@@ -1,0 +1,157 @@
+/*
+ * Shared look of the developer demo pages (rich content, shared, network, pilot, code, contents, sections, published
+ * document). Pages keep their own layout; this sheet comes after it and sets colour, type and controls, light and dark.
+ * The `#_` in the editor selectors matches nothing; it lifts specificity over the SDK's injected stylesheet.
+ */
+:root {
+  color-scheme: light dark;
+
+  /* Neutral greys, one accent. Pairs are light, dark. */
+  --demo-bg: light-dark(#ffffff, #111113);
+  --demo-bg-subtle: light-dark(#f7f7f8, #18181b);
+  --demo-bg-hover: light-dark(#f0f0f2, #232327);
+  --demo-bg-active: light-dark(#e7e7ea, #2c2c31);
+  --demo-border: light-dark(#e6e6e9, #2a2a2f);
+  --demo-border-strong: light-dark(#d4d4d8, #3b3b41);
+  --demo-text: light-dark(#18181b, #ededef);
+  --demo-text-muted: light-dark(#5f5f6a, #a1a1aa);
+  --demo-text-faint: light-dark(#71717a, #8b8b94);
+  --demo-accent: light-dark(#14805a, #3ecf8e);
+  --demo-accent-strong: light-dark(#0e6a4a, #6ee0ae);
+  --demo-accent-bg: light-dark(#e6f4ed, #133528);
+  --demo-accent-ink: light-dark(#0d5a3e, #8ce8bf);
+  --demo-on-accent: light-dark(#ffffff, #052417);
+  --demo-danger: light-dark(#c62828, #ff8a80);
+  --demo-selection: light-dark(rgb(20 128 90 / 0.18), rgb(62 207 142 / 0.28));
+  --demo-code-bg: light-dark(#f6f6f7, #17171a);
+  --demo-shadow-color: light-dark(rgb(15 15 20 / 0.08), rgb(0 0 0 / 0.5));
+  --demo-shadow-edge: light-dark(rgb(15 15 20 / 0.08), rgb(255 255 255 / 0.09));
+
+  /* Type: system stacks only (no web fonts). Six UI/body sizes, three heading sizes, three weights. */
+  --demo-font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --demo-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --demo-text-xs: 12px;
+  --demo-text-sm: 13px;
+  --demo-text-ui: 14px;
+  --demo-text-body: 17px;
+  --demo-text-h3: 20px;
+  --demo-text-h2: 25px;
+  --demo-text-h1: 36px;
+  --demo-leading: 1.65;
+  --demo-weight-regular: 400;
+  --demo-weight-medium: 500;
+  --demo-weight-bold: 650;
+
+  /* Spacing on a 4 px base. */
+  --demo-space-1: 2px;
+  --demo-space-2: 4px;
+  --demo-space-3: 6px;
+  --demo-space-4: 8px;
+  --demo-space-5: 12px;
+  --demo-space-6: 16px;
+  --demo-space-7: 24px;
+  --demo-space-8: 32px;
+  --demo-space-9: 48px;
+  --demo-space-10: 64px;
+
+  /* Radii and elevation: one recipe for every floating surface. */
+  --demo-radius-sm: 4px;
+  --demo-radius-md: 6px;
+  --demo-radius-lg: 10px;
+  --demo-radius-xl: 14px;
+  --demo-shadow-pop: 0 0 0 1px var(--demo-shadow-edge), 0 4px 12px var(--demo-shadow-color), 0 16px 40px var(--demo-shadow-color);
+  --demo-focus: 0 0 0 2px var(--demo-bg), 0 0 0 4px var(--demo-accent);
+
+  /* Motion. */
+  --demo-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --demo-fast: 120ms;
+  --demo-pop: 140ms;
+
+  /* Layout. */
+  --demo-header-height: 56px;
+  --demo-measure: 880px;
+  --demo-gutter: 24px;
+}
+
+/* Code colours for the SDK's highlighter, readable on both themes (same values as the showcase). */
+html :is(pre, [data-breditor-static]) {
+  --breditor-code-comment: light-dark(#6b6b76, #8b8b94);
+  --breditor-code-keyword: light-dark(#7c3aed, #c4a5ff);
+  --breditor-code-literal: light-dark(#b45309, #fbbf72);
+  --breditor-code-number: light-dark(#b45309, #fbbf72);
+  --breditor-code-operator: light-dark(#2563eb, #8ab4ff);
+  --breditor-code-string: light-dark(#15803d, #7ee2a8);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--demo-bg-subtle); -webkit-text-size-adjust: 100%; }
+html body { background: var(--demo-bg-subtle); color: var(--demo-text); font-family: var(--demo-font); line-height: 1.5; -webkit-font-smoothing: antialiased; }
+::selection { background: var(--demo-selection); }
+html body :is(h1, h2, h3) { color: var(--demo-text); }
+html body header h1 { font-weight: 680; letter-spacing: -0.03em; line-height: 1.15; }
+html body header p, html body [role="status"], html body output { color: var(--demo-text-muted); }
+html body header p { max-width: 75ch; }
+html body header strong { color: var(--demo-text); }
+html body a { color: var(--demo-accent-strong); text-underline-offset: 0.2em; }
+html body :focus-visible { outline: 2px solid var(--demo-accent); outline-offset: 2px; }
+kbd { padding: 0.05rem 0.34rem; border: 1px solid var(--demo-border-strong); border-bottom-width: 2px; border-radius: 0.3rem; background: var(--demo-bg); font: 500 0.75rem var(--demo-font); }
+html body .skip-link { background: var(--demo-text); color: var(--demo-bg); border-radius: 8px; }
+
+/* Cards and page controls (outside the editors). */
+html body :is(.pane, .panel, .editor, .editor-pane) { padding: clamp(0.85rem, 2.5vw, 1.25rem); border: 1px solid var(--demo-border); border-radius: var(--demo-radius-xl); background: var(--demo-bg); box-shadow: 0 12px 32px -20px var(--demo-shadow-color); min-width: 0; }
+html body .panel .pane { padding: 0; border: 0; box-shadow: none; }
+html body :is(header, .fields, .panel, .tools, .demo-controls) > button,
+html body .fields button,
+html body input::file-selector-button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--demo-border-strong);
+  border-radius: 9px;
+  background: var(--demo-bg);
+  color: var(--demo-text);
+  font: 500 0.875rem / 1.2 var(--demo-font);
+  cursor: pointer;
+}
+html body :is(header, .fields, .panel, .tools, .demo-controls) > button:hover:not(:disabled),
+html body input::file-selector-button:hover { background: var(--demo-bg-hover); }
+html body button:disabled { opacity: 0.45; cursor: default; }
+html body input::file-selector-button { margin-inline-end: 0.6rem; }
+html body .fields :is(select, input) { min-height: 36px; padding: 0 0.7rem; border: 1px solid var(--demo-border-strong); border-radius: 9px; background: var(--demo-bg); color: var(--demo-text); }
+html body .fields select { -webkit-appearance: none; appearance: none; padding-inline-end: 1.9rem; background: linear-gradient(45deg, transparent 50%, currentColor 50%) right 15px center / 5px 5px no-repeat, linear-gradient(-45deg, transparent 50%, currentColor 50%) right 10px center / 5px 5px no-repeat, var(--demo-bg); }
+html body input[type="checkbox"] { accent-color: var(--demo-accent); }
+html body textarea { padding: 0.75rem; border: 1px solid var(--demo-border-strong); border-radius: 9px; background: var(--demo-bg); color: var(--demo-text); font: inherit; }
+
+/* Editors. */
+:is([data-breditor-rich], [data-breditor-shared], #_) { color: var(--demo-text); font-family: var(--demo-font); }
+:is([data-breditor-rich], [data-breditor-shared], #_) :is(.breditor-rich-toolbar, .breditor-shared-toolbar) { gap: 2px; padding: 6px 8px; border: 1px solid var(--demo-border); border-radius: 12px 12px 0 0; background: var(--demo-bg-subtle); }
+:is([data-breditor-rich], [data-breditor-shared], #_) :is(.breditor-rich-toolbar, .breditor-shared-toolbar) :is(button, summary) { border-color: transparent; border-radius: 7px; background: transparent; color: var(--demo-text-muted); font-weight: 500; }
+:is([data-breditor-rich], [data-breditor-shared], #_) :is(.breditor-rich-toolbar, .breditor-shared-toolbar) :is(button, summary):hover:not(:disabled) { background: var(--demo-bg-hover); color: var(--demo-text); }
+:is([data-breditor-rich], [data-breditor-shared], #_) :is(.breditor-rich-toolbar, .breditor-shared-toolbar) [aria-pressed="true"] { background: var(--demo-accent-bg); color: var(--demo-accent-ink); }
+:is([data-breditor-rich], [data-breditor-shared], #_) :is(.breditor-rich-toolbar, .breditor-shared-toolbar) label { color: var(--demo-text-muted); }
+:is([data-breditor-rich], [data-breditor-shared], #_) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea) { border: 1px solid var(--demo-border-strong); border-radius: 7px; background: var(--demo-bg); color: var(--demo-text); }
+:is([data-breditor-rich], [data-breditor-shared], #_) :is(.breditor-toolbar-popup, [data-breditor-context-ui]) { border: 1px solid var(--demo-border); border-radius: 12px; background: var(--demo-bg); color: var(--demo-text); box-shadow: 0 16px 40px var(--demo-shadow-color); }
+:is([data-breditor-rich], [data-breditor-shared], #_) details.breditor-inline-control { border-color: transparent; background: none; color: var(--demo-text); }
+:is([data-breditor-rich], [data-breditor-shared], #_) details.breditor-inline-control[open] { background: var(--demo-bg); }
+:is([data-breditor-rich], [data-breditor-shared], #_) :is(.breditor-rich-surface, .breditor-shared-surface) { border-color: var(--demo-border); border-radius: 0 0 12px 12px; background: var(--demo-bg); color: var(--demo-text); caret-color: var(--demo-accent); line-height: 1.6; }
+:is([data-breditor-rich], [data-breditor-shared], #_) :is(.breditor-rich-surface, .breditor-shared-surface):focus { box-shadow: inset 0 0 0 1px var(--demo-accent); border-color: var(--demo-accent); }
+:is([data-breditor-rich], [data-breditor-shared], #_) :is(.breditor-rich-surface, .breditor-shared-surface) :is(td, th) { border-color: var(--demo-border-strong); }
+:is([data-breditor-rich], [data-breditor-shared], #_) :is(.breditor-rich-surface, .breditor-shared-surface) th { background: var(--demo-bg-subtle); }
+:is([data-breditor-rich], [data-breditor-shared], #_) :is(.breditor-rich-surface, .breditor-shared-surface) figure { border: 1px solid var(--demo-border); border-radius: 10px; background: var(--demo-bg-subtle); }
+:is([data-breditor-rich], [data-breditor-shared], #_) :is(.breditor-rich-surface, .breditor-shared-surface) :is(figcaption, caption) { color: var(--demo-text-muted); }
+:is([data-breditor-rich], [data-breditor-shared], #_) :is(.breditor-rich-surface, .breditor-shared-surface) pre { border: 1px solid var(--demo-border); border-radius: 10px; background: var(--demo-code-bg); color: var(--demo-text); }
+:is([data-breditor-rich], [data-breditor-shared], #_) :is(.breditor-rich-surface, .breditor-shared-surface) button { border-color: var(--demo-border-strong); background: var(--demo-bg); color: var(--demo-text-muted); }
+:is([data-breditor-rich], [data-breditor-shared], #_) :is(.breditor-rich-surface, .breditor-shared-surface) a { color: var(--demo-accent-strong); }
+:is([data-breditor-rich], [data-breditor-shared], #_) :is(.breditor-rich-surface, .breditor-shared-surface) [data-selected] { box-shadow: inset 0 0 0 2px var(--demo-accent); background: var(--demo-accent-bg); }
+:is([data-breditor-rich], [data-breditor-shared], #_) :is(.breditor-rich-surface, .breditor-shared-surface) [data-node-selected] { outline-color: var(--demo-accent); }
+:is([data-breditor-rich], [data-breditor-shared], #_) :is(.breditor-rich-status, .breditor-shared-status) { color: var(--demo-text-muted); }
+
+@media (max-width: 640px) {
+  html body header h1 { font-size: 1.75rem; }
+}
+@media (any-pointer: coarse) {
+  html body :is(header, .fields, .panel, .tools, .demo-controls) > button,
+  html body .fields :is(button, select, input),
+  html body input::file-selector-button { min-height: 44px; min-width: 44px; }
+  html body .fields :is(select, input) { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

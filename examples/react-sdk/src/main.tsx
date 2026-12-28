@@ -2,6 +2,8 @@ import { StrictMode, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { LocalInitial } from "@breditor/editor";
 import { BreditorEditor, type BreditorEditorHandle } from "@breditor/editor/react";
+import { editorUi } from "./editor_ui.js";
+import "./theme.css";
 
 const storageKey = "breditor-react-sdk-example";
 const blankDocument: LocalInitial = { kind: "empty", documentId: "react-sdk-example", blockId: "body" };
@@ -55,8 +57,11 @@ function App() {
   }
 
   return <>
-    <h1>Breditor React SDK example</h1>
-    <div className="session-controls">
+    <header className="ex-header">Breditor <span>React</span></header>
+    <main className="ex-main">
+    <h1>A React component</h1>
+    <p className="ex-lead">Open the editor, write, and save a checkpoint. It comes back after a reload, Redo included.</p>
+    <div className="ex-controls session-controls">
       <button type="button" onClick={open} disabled={initial !== null}>Open editor</button>
       {canOpenBlank && <button type="button" onClick={() => start(blankDocument)}>Open a blank editor</button>}
       <button type="button" onClick={close} disabled={initial === null}>Close editor</button>
@@ -65,12 +70,12 @@ function App() {
         <input type="checkbox" checked={readOnly} onChange={event => setReadOnly(event.currentTarget.checked)} />
         Read only
       </label>
-      <span role="status">{status}</span>
+      <span className="ex-status" role="status">{status}</span>
     </div>
     {initial && <BreditorEditor
       key={initial.kind}
       ref={editor}
-      initialOptions={{ initial, label: "Document" }}
+      initialOptions={{ ...editorUi, initial, label: "Document" }}
       readOnly={readOnly}
       onReady={() => { setReady(true); setCanOpenBlank(false); setStatus("Editor ready"); }}
       onError={() => {
@@ -82,6 +87,7 @@ function App() {
         }
       }}
     />}
+    </main>
   </>;
 }
 
