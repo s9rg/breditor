@@ -6,6 +6,7 @@ import {mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import test from "node:test";
+import {documentedRules} from "./relay-deploy-controls.mjs";
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const unitText = read("experiments/relay/deploy/breditor-relay.service");
@@ -116,6 +117,13 @@ test("the deployment guide documents the reference files", () => {
  const section = deploymentDoc.split("\n## Host confinement\n")[1]?.split("\n## ")[0];
  assert.ok(section, "PRIVATE_RELAY_DEPLOYMENT.md has a Host confinement section");
  for (const file of ["breditor-relay.service", "Dockerfile", "compose.yaml", "relay-deploy-examples.test.mjs"]) assert.ok(section.includes(file), file);
+});
+
+test("no alert rule takes a rate over several metric names at once", () => {
+ // rate() and increase() drop the metric name, so two families with equal labels collide and the rule never evaluates.
+ const rules = documentedRules(deploymentDoc);
+ assert.equal(rules.match(/^ {6}- alert: /gmu).length, 7);
+ for (const [, names] of rules.matchAll(/(?:increase|rate)\(\{__name__=~"([^"]+)"/gu)) assert.equal(names, "breditor_relay_(address|quota)_refusals_total", names);
 });
 
 const analyze = spawnSync("systemd-analyze", ["--version"], {encoding: "utf8"});

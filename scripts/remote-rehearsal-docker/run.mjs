@@ -36,6 +36,8 @@ import { fileURLToPath } from "node:url";
 const harness = dirname(fileURLToPath(import.meta.url));
 const LABEL = "breditor-rehearsal=1";
 
+/** The tag of the fallback built from minio.Dockerfile when minio/minio cannot be pulled. */
+const MINIO_FROM_SOURCE = "breditor-rehearsal-minio:2025-09-07";
 /** Docker Hub official images, plus the approved `minio/minio`, all pinned by digest. */
 export const IMAGES = {
   debian: { reference: "docker.io/library/debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c", platform: "linux/amd64", use: "systemd host base (provision-host.sh)" },
@@ -103,6 +105,9 @@ async function main() {
   const options = parseArguments(process.argv.slice(2));
   const arch = ARCHES[options.arch];
   const platform = arch.platform;
+  // On an x86-64 machine the amd64 target runs natively, with the exact reference unit.
+  const native = process.arch === (options.arch === "amd64" ? "x64" : "arm64");
+  const rosetta = arch.rosettaDropIn && !native;
   const out = resolve(options.out);
   if (existsSync(out)) throw Error(`${out} exists; choose a new record path`);
   if (!existsSync(dirname(out))) throw Error(`${dirname(out)} does not exist`);
@@ -116,7 +121,8 @@ async function main() {
   const scratch = mkdtempSync(join(tmpdir(), "breditor-remote-rehearsal-"));
   const environment = {
     format: "breditor/remote-rehearsal-docker-environment", formatVersion: 1,
-    kind: options.arch === "amd64" ? "Docker stand-in for the V1 Linux x64 VM target (owner decision 2026-12-24), Rosetta drop-in (owner decision 2026-12-27)"
+    kind: options.arch === "amd64" && native ? "Docker stand-in, native linux/amd64 with the exact reference unit (the V1 Linux x64 architecture)"
+      : options.arch === "amd64" ? "Docker stand-in for the V1 Linux x64 VM target (owner decision 2026-12-24), Rosetta drop-in (owner decision 2026-12-27)"
       : "Docker stand-in, native linux/arm64 with the exact reference unit (owner decision 2026-12-27)",
     arch: options.arch, rustTarget: arch.rustTarget,
     run, commit, startedAt: new Date().toISOString(), docker: server, images: {}, phases: {},
@@ -151,18 +157,27 @@ async function main() {
   let removeHostImage = false;
   try {
     // ------------------------------------------------------------ pinned images
+    let minioImage = IMAGES.minio.reference;
     await phase("images", () => {
       for (const [name, { reference, platform, use }] of Object.entries(IMAGES)) {
         // Every pinned reference is a multi-arch index; the run's architecture picks the manifest.
         const platformArgs = platform ? ["--platform", arch.platform] : [];
-        let present = docker(["image", "inspect", ...platformArgs, reference], { allowFailure: true }) !== null;
+        // `image inspect --platform` needs a recent Docker, and a native run needs no choice of variant.
+        const inspectArgs = native ? [] : platformArgs;
+        let present = docker(["image", "inspect", ...inspectArgs, reference], { allowFailure: true }) !== null;
         if (!present) {
           log(`pulling ${reference}`);
-          docker(["pull", "-q", ...platformArgs, reference]);
-          present = true;
+          present = docker(["pull", "-q", ...platformArgs, reference], { allowFailure: name === "minio" }) !== null;
         }
-        const inspect = JSON.parse(docker(["image", "inspect", ...platformArgs, reference]))[0];
-        environment.images[name] = { reference, platform: platform ? arch.platform : `${inspect.Os}/${inspect.Architecture}`, architecture: inspect.Architecture, id: inspect.Id, created: inspect.Created, use };
+        if (!present) {
+          log("minio/minio cannot be pulled; building the same release from source");
+          const status = dockerStreaming(["build", "-q", "-t", MINIO_FROM_SOURCE, "-f", join(harness, "minio.Dockerfile"), harness]);
+          if (status !== 0) throw Error(`building MinIO failed with exit status ${status}`);
+          minioImage = MINIO_FROM_SOURCE;
+        }
+        const used = name === "minio" ? minioImage : reference;
+        const inspect = JSON.parse(docker(["image", "inspect", ...inspectArgs, used]))[0];
+        environment.images[name] = { reference: used, platform: platform ? arch.platform : `${inspect.Os}/${inspect.Architecture}`, architecture: inspect.Architecture, id: inspect.Id, created: inspect.Created, use };
       }
     });
 
@@ -246,7 +261,7 @@ async function main() {
     writeFileSync(minioEnv, `MINIO_ROOT_USER=${s3.AWS_ACCESS_KEY_ID}\nMINIO_ROOT_PASSWORD=${s3.AWS_SECRET_ACCESS_KEY}\n`, { mode: 0o600 });
     const minioData = volume("minio-data");
     const minio = container("minio", ["--network", network, "--network-alias", "minio", "--env-file", minioEnv, "-v", `${minioData}:/data`,
-      IMAGES.minio.reference, "server", "/data", "--address", ":9000", "--quiet"]);
+      minioImage, "server", "/data", "--address", ":9000", "--quiet"]);
     const rooms = volume("rooms");
     const backup = volume("backup");
     const outDirectory = dirname(out);
@@ -261,7 +276,7 @@ async function main() {
     if (options.arch === "amd64") amd64Works("after the systemd host booted");
     const address = docker(["inspect", "-f", `{{(index .NetworkSettings.Networks "${network}").IPAddress}}`, host]);
     await phase("setup-target", () => {
-      const status = dockerStreaming(["exec", "--env-file", envFile, ...(arch.rosettaDropIn ? ["-e", "BREDITOR_REHEARSAL_ROSETTA_DROPIN=1"] : []),
+      const status = dockerStreaming(["exec", "--env-file", envFile, ...(rosetta ? ["-e", "BREDITOR_REHEARSAL_ROSETTA_DROPIN=1"] : []),
         host, "/opt/harness/setup-target.sh", address]);
       if (status !== 0) throw Error(`setting up the target failed with exit status ${status}: ${exec("journalctl -u breditor-relay -o cat --no-pager | tail -20", { allowFailure: true })}`);
     });
@@ -306,13 +321,15 @@ async function main() {
       packages: readPackages(exec("cat /opt/packages.txt")),
     };
     environment.objectStore = {
-      image: IMAGES.minio.reference, version: docker(["exec", minio, "minio", "--version"]).split("\n")[0],
+      image: minioImage, version: docker(["exec", minio, "minio", "--version"]).split("\n")[0],
       endpoint: s3.BREDITOR_REHEARSAL_S3_ENDPOINT, bucket: s3.BREDITOR_REHEARSAL_S3_BUCKET,
       backupCommand: "/opt/harness/backup-to-s3.sh", restoreCommand: "/opt/harness/restore-from-s3.sh",
     };
 
     // ------------------------------------------------------------ the rehearsal
-    const label = (options.arch === "amd64"
+    const label = (options.arch === "amd64" && native
+      ? "Docker stand-in, native linux/amd64 container with the exact reference systemd unit, "
+      : options.arch === "amd64"
       ? "Docker stand-in for the V1 Linux x64 VM (owner decision 2026-12-24): linux/amd64 container under Docker Desktop Rosetta, reference systemd unit plus the stand-in-only Rosetta drop-in (ProcSubset=all, ProtectKernelTunables=no, MemoryDenyWriteExecute=no), "
       : "Docker stand-in, native linux/arm64 container with the exact reference systemd unit, ") +
       `ext4 rooms volume, MinIO S3-compatible backups via the AWS CLI; commit ${commit.slice(0, 12)}`;
@@ -339,6 +356,8 @@ async function main() {
         ...(options.journalEntries ? ["--journal-entries", options.journalEntries] : []), "--out", `/out/${basename(out)}`]);
     });
     environment.driverExitStatus = driverStatus;
+    // The driver runs as root in the host; on Linux its record keeps that owner and its private mode.
+    exec(`chmod a+r /out/${basename(out)}`, { allowFailure: true });
     environment.objectStore.objects = exec(`aws --endpoint-url "$BREDITOR_REHEARSAL_S3_ENDPOINT" s3 ls --recursive "s3://$BREDITOR_REHEARSAL_S3_BUCKET"`, { allowFailure: true });
     environment.target.unitAfter = exec("systemctl show breditor-relay -p ActiveState,SubState,NRestarts,Result | tr '\\n' ' '", { allowFailure: true });
     environment.target.journalTail = (exec("journalctl -u breditor-relay -o cat --no-pager | grep -v '^{' | tail -40", { allowFailure: true }) ?? "").split("\n");

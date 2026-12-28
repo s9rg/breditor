@@ -9,9 +9,12 @@ import https from "node:https";
 import tls from "node:tls";
 
 export class Endpoint {
-  /** `port` is a local TCP port; `servername` is sent as SNI and Host; `ca` verifies the server. */
-  constructor({ port, servername, ca, origin, roles, identity = false }) {
-    Object.assign(this, { port, servername, ca, origin, roles, identity });
+  /**
+   * `port` is a TCP port on `host` (default loopback); `servername` is sent as SNI and Host; `ca`
+   * verifies the server. `localAddress` binds the client's own address (one simulated client).
+   */
+  constructor({ host = "127.0.0.1", port, localAddress, servername, ca, origin, roles, identity = false }) {
+    Object.assign(this, { host, port, localAddress, servername, ca, origin, roles, identity });
   }
 
   authHeaders(role) {
@@ -37,7 +40,7 @@ export class Endpoint {
       let settled = false;
       const finish = value => { if (!settled) { settled = true; resolve(value); } };
       const request = https.request({
-        host: "127.0.0.1", port: this.port, method, path, servername: this.servername, ca: this.ca,
+        host: this.host, port: this.port, localAddress: this.localAddress, method, path, servername: this.servername, ca: this.ca,
         agent: false, headers: sent, timeout,
       }, response => {
         const chunks = [];
@@ -72,7 +75,7 @@ export class Endpoint {
       const lines = [`GET ${path} HTTP/1.1`, `Host: ${this.servername}`, "Upgrade: websocket", "Connection: Upgrade",
         `Sec-WebSocket-Key: ${key}`, "Sec-WebSocket-Version: 13", `Origin: ${this.origin}`,
         ...Object.entries(headers).map(([name, value]) => `${name}: ${value}`), "", ""];
-      const socket = tls.connect({ host: "127.0.0.1", port: this.port, servername: this.servername, ca: this.ca });
+      const socket = tls.connect({ host: this.host, port: this.port, localAddress: this.localAddress, servername: this.servername, ca: this.ca });
       let buffer = Buffer.alloc(0);
       let head = null;
       let settled = false;
