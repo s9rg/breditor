@@ -36,6 +36,8 @@ import { fileURLToPath } from "node:url";
 const harness = dirname(fileURLToPath(import.meta.url));
 const LABEL = "breditor-rehearsal=1";
 
+/** The tag of the fallback built from minio.Dockerfile when minio/minio cannot be pulled. */
+const MINIO_FROM_SOURCE = "breditor-rehearsal-minio:2025-09-07";
 /** Docker Hub official images, plus the approved `minio/minio`, all pinned by digest. */
 export const IMAGES = {
   debian: { reference: "docker.io/library/debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c", platform: "linux/amd64", use: "systemd host base (provision-host.sh)" },
@@ -155,6 +157,7 @@ async function main() {
   let removeHostImage = false;
   try {
     // ------------------------------------------------------------ pinned images
+    let minioImage = IMAGES.minio.reference;
     await phase("images", () => {
       for (const [name, { reference, platform, use }] of Object.entries(IMAGES)) {
         // Every pinned reference is a multi-arch index; the run's architecture picks the manifest.
@@ -164,11 +167,17 @@ async function main() {
         let present = docker(["image", "inspect", ...inspectArgs, reference], { allowFailure: true }) !== null;
         if (!present) {
           log(`pulling ${reference}`);
-          docker(["pull", "-q", ...platformArgs, reference]);
-          present = true;
+          present = docker(["pull", "-q", ...platformArgs, reference], { allowFailure: name === "minio" }) !== null;
         }
-        const inspect = JSON.parse(docker(["image", "inspect", ...inspectArgs, reference]))[0];
-        environment.images[name] = { reference, platform: platform ? arch.platform : `${inspect.Os}/${inspect.Architecture}`, architecture: inspect.Architecture, id: inspect.Id, created: inspect.Created, use };
+        if (!present) {
+          log("minio/minio cannot be pulled; building the same release from source");
+          const status = dockerStreaming(["build", "-q", "-t", MINIO_FROM_SOURCE, "-f", join(harness, "minio.Dockerfile"), harness]);
+          if (status !== 0) throw Error(`building MinIO failed with exit status ${status}`);
+          minioImage = MINIO_FROM_SOURCE;
+        }
+        const used = name === "minio" ? minioImage : reference;
+        const inspect = JSON.parse(docker(["image", "inspect", ...inspectArgs, used]))[0];
+        environment.images[name] = { reference: used, platform: platform ? arch.platform : `${inspect.Os}/${inspect.Architecture}`, architecture: inspect.Architecture, id: inspect.Id, created: inspect.Created, use };
       }
     });
 
@@ -252,7 +261,7 @@ async function main() {
     writeFileSync(minioEnv, `MINIO_ROOT_USER=${s3.AWS_ACCESS_KEY_ID}\nMINIO_ROOT_PASSWORD=${s3.AWS_SECRET_ACCESS_KEY}\n`, { mode: 0o600 });
     const minioData = volume("minio-data");
     const minio = container("minio", ["--network", network, "--network-alias", "minio", "--env-file", minioEnv, "-v", `${minioData}:/data`,
-      IMAGES.minio.reference, "server", "/data", "--address", ":9000", "--quiet"]);
+      minioImage, "server", "/data", "--address", ":9000", "--quiet"]);
     const rooms = volume("rooms");
     const backup = volume("backup");
     const outDirectory = dirname(out);
@@ -312,7 +321,7 @@ async function main() {
       packages: readPackages(exec("cat /opt/packages.txt")),
     };
     environment.objectStore = {
-      image: IMAGES.minio.reference, version: docker(["exec", minio, "minio", "--version"]).split("\n")[0],
+      image: minioImage, version: docker(["exec", minio, "minio", "--version"]).split("\n")[0],
       endpoint: s3.BREDITOR_REHEARSAL_S3_ENDPOINT, bucket: s3.BREDITOR_REHEARSAL_S3_BUCKET,
       backupCommand: "/opt/harness/backup-to-s3.sh", restoreCommand: "/opt/harness/restore-from-s3.sh",
     };
