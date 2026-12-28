@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {tmpdir} from 'node:os';
 import {createHash} from 'node:crypto';
 import {build} from 'vite';
-import {fileEvidence,sourceEvidence,saveEvidence} from './candidate-release/evidence.mjs';
+import {fileEvidence,nativeExecutableEvidence,sourceEvidence,saveEvidence} from './candidate-release/evidence.mjs';
 import {copySharedRuntimeForActivation,selectSharedRuntimeBuild} from './candidate-release/shared-runtime-evidence.mjs';
 import {searchConsumerLock,verifySearchConsumerRegistry} from './search-consumer-lock.mjs';
 import {historicalSharedWasmSha256,pinnedSharedRuntimeReceipt} from './fixtures/native-runtime/shared-runtime-receipt.mjs';
@@ -22,7 +22,7 @@ const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const npm=process.env.BREDITOR_NPM??'npm';
 const node=process.execPath;
 const nativeHostPath='target/owned-history-relay-native/release/examples/selected_delivery_functional';
-const host=join(root,nativeHostPath),hostSha256=fileEvidence(root,nativeHostPath).sha256;
+const host=join(root,nativeHostPath),hostSha256=nativeExecutableEvidence(root,nativeHostPath,{transferred:true}).sha256;
 mkdirSync(archives);mkdirSync(consumer);
 const sharedRuntime=copySharedRuntimeForActivation(root,consumer,source);
 const normalWasmSha256=sharedRuntime?.wasmSha256??historicalSharedWasmSha256;
@@ -35,7 +35,7 @@ const registryArtifacts=verifySearchConsumerRegistry(producer,JSON.parse(readFil
 for(const name of names)assert.ok(realpathSync(join(consumer,'node_modules',name)).startsWith(realpathSync(consumer)+'/node_modules/'));
 const runtimePath='node_modules/@breditor/collaboration/dist/runtime';
 function verifyInstalledInputs(){
- assert.equal(fileEvidence(consumer,nativeHostPath).sha256,hostSha256);
+ assert.equal(nativeExecutableEvidence(consumer,nativeHostPath,{transferred:true}).sha256,hostSha256);
  assert.equal(fileEvidence(consumer,runtimePath+'/breditor_shared_bg.wasm').sha256,normalWasmSha256);
  if(!sharedRuntime)return;
  const {report}=pinnedSharedRuntimeReceipt(consumer,sharedRuntime.sha256);
@@ -98,7 +98,7 @@ for(const result of [acceptance,bundled]){
  for(const {fixtureDirectory} of result.cases)assert.ok(realpathSync(fixtureDirectory).startsWith(join(consumer,'target')+'/'));
 }
 verifyInstalledInputs();
-assert.equal(fileEvidence(root,nativeHostPath).sha256,hostSha256);
+assert.equal(nativeExecutableEvidence(root,nativeHostPath,{transferred:true}).sha256,hostSha256);
 assert.deepEqual(sourceEvidence(root),source);
 assert.deepEqual(selectSharedRuntimeBuild(root,source),sharedRuntime);
 const report={format:'breditor/native-selected-delivery-installed-consumer',formatVersion:1,passed:true,source,sourceUnchanged:true,directory,consumer,strictPublicTypes:true,installedWireLaws:{tests:34,passed:34,skipped:0,unchangedAssertions:true,path:join(consumer,'generation-delivery-control.tap'),sha256:sha(Buffer.from(lawLog))},installedPathWireLaws:{tests:42,passed:42,skipped:0,unchangedAssertions:true,path:join(consumer,'generation-delivery-path-control.tap'),sha256:sha(Buffer.from(pathLawLog))},workspaceLinks:false,registryArtifacts,archives:packs.map(pack=>({name:pack.name,path:join(archives,pack.filename),sha256:sha(readFileSync(join(archives,pack.filename)))})),acceptance,bundled,executedProductionBundle:{path:bundle,sha256:sha(readFileSync(bundle)),modules:modules.length},nativeHostSha256:hostSha256,nativeHostPath:installedHost,normalWasmSha256,sharedRuntimeReceiptSha256:sharedRuntime?.sha256??null,scope:'Both fresh installation and executed minified bundle run all ten original native grammar/wire modes, seven authors each: genuine sealed old source/durable target, actual authentication/raster bytes/receipts, idempotent reconnect, native Undo/Redo and cold paired reopen. No SDK workspace links; synthetic Node IDB/locks. NOT mixed seven-family retained-owner delivery, metadata outbox/provider reconciliation, whole-room/browser activation or V1 approval.'};

@@ -105,31 +105,22 @@ ones, and only a release candidate pays for full qualification.
    browser and installed-performance profiles, and
    `portable-relay-recovery` with the Linux cold-start budget on the exact
    candidate commit:
-   1. Freeze one candidate commit (a `freeze/` branch at that SHA; nothing
-      merges to `main` until the tag is pushed).
-   2. Dispatch the `qualify` tier (owner decision 2026-12-24) and the
-      gate-specific workflows on the frozen commit. `qualify` runs exactly the
-      release-candidate jobs, but its `plan` job runs the plain, non-failing
-      readiness audit instead of `--require-pre-rc`, because the open gates
-      close from this run's own results. `gh run rerun <id> --failed` on the
-      same frozen commit is allowed for flaky jobs; cite the run ID and the
-      attempt. Review the results together with the native browser, device,
-      clean install, upgrade and rollback records.
-   3. Record the results, the device and native Safari records and the ledger
-      edits against the frozen commit on one open ledger PR. Do not merge it
-      yet. With that PR's ledger, `node scripts/check-v1-readiness.mjs
-      --require-pre-rc` must pass: every feature row implemented, and only
-      `final-rc` open. The strict check and the `release-candidate` tier
-      still guard the tag.
-   4. Push the reviewed RC tag from the frozen commit first, then merge the
-      ledger PR with the tag target, archive and binary hashes and the
-      approval in the `final-rc` row (owner decision 2026-12-24). Then
-      `npm run check:v1` must pass.
-   5. Package publication and public deployment need separate approval.
+   1. Dispatch the `qualify` tier and the gate-specific workflows on the
+      candidate commit. `qualify` runs the release-candidate jobs with the
+      plain, non-failing readiness audit. Rerun flaky jobs with
+      `gh run rerun <id> --failed`.
+   2. Fix real failures on `main` and rerun the affected jobs there. There is
+      no code freeze, and unaffected results carry over (owner decision
+      2026-12-28).
+   3. Tag the release candidate from `main`. Open ledger gates do not block a
+      release candidate; they stay open and are listed in its release notes.
+   4. For the final V1, every gate must be closed: record the results and the
+      approval in the ledger, and `npm run check:v1` must pass.
+   5. Package publication needs separate approval.
 
    The dated supported-limit records (2026-12-19 to 2026-12-24,
    [coverage map](archive/qualification/2026-12-24-supported-limit-coverage.json))
-   carry over to the RC; they are not rerun on the frozen commit (owner
+   carry over to the RC; they are not rerun (owner
    decision 2026-12-24). The hosted runs and the nightly installed-editor
    limit suites re-prove correctness at the frozen commit.
 
@@ -269,6 +260,16 @@ Owner decisions 2026-12-27:
 - **Demo site.** The showcase is published on GitHub Pages by the manual
   [Demo site workflow](../.github/workflows/pages.yml). This does not approve
   package publication or the RC tag.
+
+Owner decision 2026-12-28:
+
+- **No code freeze.** Breditor has one developer, so release candidates are
+  tagged from `main` without a frozen commit or a separate open ledger PR. This
+  replaces the "frozen commit" and "record order" wording in earlier decisions.
+- **iOS suggestion bug accepted for RC1 (known risk).** On iOS, the keyboard
+  misses the first letter typed over a selected image or divider, so a tapped
+  suggestion can leave that letter in front. The fix is planned for the next
+  build.
 
 ## How evidence is recorded
 

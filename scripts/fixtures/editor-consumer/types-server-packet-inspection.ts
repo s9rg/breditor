@@ -4,7 +4,7 @@ declare const owner:SelectedLocalMetadataDelivery,host:SharedServerLogGeneration
 const task:Promise<ServerPacketRecoveryInspection>=owner.inspectServerPacketRecovery(bundle,host);void task;
 declare const inspected:ServerPacketRecoveryInspection;
 const scope:'native-client-cut-exact-original-packets-complete-server-source-and-raster-data'=inspected.scope;void scope;
-if(inspected.rasters.kind==='retained'){const mime:'image/png'|'image/jpeg'|'image/webp'=inspected.rasters.payloads[0]!.mime;void mime;}
+if(inspected.rasters.kind==='retained'){const mime:'image/png'|'image/jpeg'|'image/webp'|'image/gif'=inspected.rasters.payloads[0]!.mime;void mime;}
 else {const missing:string=inspected.rasters.missing[0]!.kind;void missing;}
 // @ts-expect-error Inspection DATA cannot activate a recovered room.
 inspected.activate();
