@@ -60,12 +60,13 @@ test("the target installs the reference unit with only the documented address ch
   assert.match(setup, /systemd-analyze verify/u);
 });
 
-test("only the amd64 run gets the Rosetta drop-in, which lifts exactly three settings", () => {
+test("only an emulated amd64 run gets the Rosetta drop-in, which lifts exactly three settings", () => {
   assert.deepEqual(Object.fromEntries(Object.entries(ARCHES).map(([name, { rosettaDropIn }]) => [name, rosettaDropIn])), { amd64: true, arm64: false });
   const setup = read("setup-target.sh");
   const dropIn = setup.match(/printf '\[Service\]\\n(.*?)' \\/u)?.[1].split("\\n").filter(Boolean);
   assert.deepEqual(dropIn, ["ProcSubset=all", "ProtectKernelTunables=no", "MemoryDenyWriteExecute=no"]);
   assert.match(setup, /if \[ "\$\{BREDITOR_REHEARSAL_ROSETTA_DROPIN:-\}" = 1 \]; then/u);
   const run = read("run.mjs");
-  assert.match(run, /arch\.rosettaDropIn \? \["-e", "BREDITOR_REHEARSAL_ROSETTA_DROPIN=1"\] : \[\]/u);
+  assert.match(run, /const rosetta = arch\.rosettaDropIn && !native;/u);
+  assert.match(run, /rosetta \? \["-e", "BREDITOR_REHEARSAL_ROSETTA_DROPIN=1"\] : \[\]/u);
 });

@@ -1,0 +1,189 @@
+{
+  "name": "Relay Linux deployment",
+  "run-name": "Relay Linux deployment / ${{ github.sha }}",
+  "on": {
+    "workflow_dispatch": {},
+    "push": {
+      "branches": [
+        "claude/relay-linux-deployment"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "relay-linux-deployment-${{ github.ref }}",
+    "cancel-in-progress": true
+  },
+  "jobs": {
+    "systemd-host": {
+      "name": "systemd service on x64 Linux",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 45,
+      "defaults": {
+        "run": {
+          "shell": "bash"
+        }
+      },
+      "steps": [
+        {
+          "name": "Check out the selected source",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "fetch-depth": 1
+          }
+        },
+        {
+          "name": "Install the baseline Node toolchain",
+          "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+          "with": {
+            "node-version": "22.14.0",
+            "package-manager-cache": false
+          }
+        },
+        {
+          "name": "Prepare the locked native relay dependencies",
+          "run": "rustup toolchain install 1.98.0 --profile minimal\ncargo +1.98.0 fetch --locked --manifest-path experiments/relay/Cargo.toml"
+        },
+        {
+          "name": "Build the relay and the native client",
+          "env": {
+            "CARGO_NET_OFFLINE": "true",
+            "CARGO_TERM_COLOR": "never",
+            "CARGO_INCREMENTAL": "0"
+          },
+          "run": "cargo +1.98.0 build --locked --release --features server --manifest-path experiments/relay/Cargo.toml --target-dir target/deployment --bin breditor-collab-relay --example rehearsal_native_client"
+        },
+        {
+          "name": "Install Prometheus from the Ubuntu archive",
+          "run": "sudo apt-get update -qq\nsudo apt-get install -y --no-install-recommends prometheus\nsudo systemctl disable --now prometheus"
+        },
+        {
+          "name": "Install the reference unit on this machine and check it",
+          "run": "mkdir -p target/relay-linux\nsudo env \"PATH=$PATH\" BREDITOR_DISPOSABLE_HOST=1 node scripts/relay-deploy-dry-run.mjs --host --relay-binary target/deployment/release/breditor-collab-relay --native-client target/deployment/release/examples/rehearsal_native_client --out target/relay-linux/systemd-host.json"
+        },
+        {
+          "name": "Retain the record",
+          "if": "${{ always() }}",
+          "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+          "with": {
+            "name": "relay-linux-systemd-host-${{ github.sha }}-${{ github.run_attempt }}",
+            "path": "target/relay-linux/*.json",
+            "if-no-files-found": "error",
+            "retention-days": 30
+          }
+        }
+      ]
+    },
+    "containers": {
+      "name": "Compose service and reverse proxies on x64 Linux",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 60,
+      "defaults": {
+        "run": {
+          "shell": "bash"
+        }
+      },
+      "steps": [
+        {
+          "name": "Check out the selected source",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "fetch-depth": 1
+          }
+        },
+        {
+          "name": "Install the baseline Node toolchain",
+          "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+          "with": {
+            "node-version": "22.14.0",
+            "package-manager-cache": false
+          }
+        },
+        {
+          "name": "Prepare the locked native relay dependencies",
+          "run": "rustup toolchain install 1.98.0 --profile minimal\ncargo +1.98.0 fetch --locked --manifest-path experiments/relay/Cargo.toml"
+        },
+        {
+          "name": "Build the native client",
+          "env": {
+            "CARGO_NET_OFFLINE": "true",
+            "CARGO_TERM_COLOR": "never",
+            "CARGO_INCREMENTAL": "0"
+          },
+          "run": "cargo +1.98.0 build --locked --release --features server --manifest-path experiments/relay/Cargo.toml --target-dir target/deployment --example rehearsal_native_client"
+        },
+        {
+          "name": "Build and pull the images",
+          "run": "docker pull -q debian:bookworm-slim\ndocker pull -q nginx:stable\ndocker pull -q caddy:2\ndocker build -f experiments/relay/deploy/Dockerfile --build-arg RUNTIME_IMAGE=docker.io/library/debian:bookworm-slim -t breditor-relay:dry-run .\ndocker build -f experiments/relay/deploy/test/systemd.Dockerfile -t breditor-relay-systemd:dry-run experiments/relay/deploy/test"
+        },
+        {
+          "name": "Check the Compose service",
+          "run": "mkdir -p target/relay-linux\nnode scripts/relay-deploy-dry-run.mjs --only compose --native-client target/deployment/release/examples/rehearsal_native_client --out target/relay-linux/compose.json"
+        },
+        {
+          "name": "Check nginx and Caddy in front of the relay",
+          "if": "${{ !cancelled() }}",
+          "run": "mkdir -p target/relay-linux\nnode scripts/relay-proxy-dry-run.mjs --native-client target/deployment/release/examples/rehearsal_native_client --out target/relay-linux/proxy.json"
+        },
+        {
+          "name": "Retain the record",
+          "if": "${{ always() }}",
+          "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+          "with": {
+            "name": "relay-linux-containers-${{ github.sha }}-${{ github.run_attempt }}",
+            "path": "target/relay-linux/*.json",
+            "if-no-files-found": "error",
+            "retention-days": 30
+          }
+        }
+      ]
+    },
+    "restore": {
+      "name": "Backup and restore on x64 Linux",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 120,
+      "defaults": {
+        "run": {
+          "shell": "bash"
+        }
+      },
+      "steps": [
+        {
+          "name": "Check out the selected source",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "fetch-depth": 0
+          }
+        },
+        {
+          "name": "Install the baseline Node toolchain",
+          "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+          "with": {
+            "node-version": "22.14.0",
+            "package-manager-cache": false
+          }
+        },
+        {
+          "name": "Run the storage restore rehearsal natively",
+          "run": "mkdir -p target/relay-linux\nnode scripts/remote-rehearsal-docker/run.mjs --arch amd64 --commit \"$GITHUB_SHA\" --out \"$PWD/target/relay-linux/restore.json\""
+        },
+        {
+          "name": "Retain the record",
+          "if": "${{ always() }}",
+          "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+          "with": {
+            "name": "relay-linux-restore-${{ github.sha }}-${{ github.run_attempt }}",
+            "path": "target/relay-linux/*.json",
+            "if-no-files-found": "error",
+            "retention-days": 30
+          }
+        }
+      ]
+    }
+  }
+}

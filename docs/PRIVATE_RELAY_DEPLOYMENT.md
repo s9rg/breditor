@@ -311,8 +311,11 @@ groups:
     rules:
       - alert: BreditorRelayWorkerFailuresRising
         expr: |
-          sum by (instance) (increase({__name__=~"breditor_relay_(edit_mirror|decode_worker|raster_worker)_outcomes_total",
-            outcome=~"failed|timed_out"}[15m])) > 5
+          sum by (instance) (
+            label_replace(increase(breditor_relay_edit_mirror_outcomes_total{outcome=~"failed|timed_out"}[15m]), "worker", "mirror", "", "")
+            or label_replace(increase(breditor_relay_decode_worker_outcomes_total{outcome=~"failed|timed_out"}[15m]), "worker", "decode", "", "")
+            or label_replace(increase(breditor_relay_raster_worker_outcomes_total{outcome=~"failed|timed_out"}[15m]), "worker", "raster", "", "")
+          ) > 5
         for: 5m
         annotations:
           summary: Supervised decode, raster or mirror workers keep crashing or timing out.

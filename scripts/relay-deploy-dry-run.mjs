@@ -6,19 +6,26 @@
  *
  *   node scripts/relay-deploy-dry-run.mjs --relay-image IMAGE --systemd-image IMAGE --native-client PATH [--out RECORD.json] [--keep]
  *
+ * With --host the systemd scenario installs the unit on this machine instead of in a container, and
+ * also runs the login, limit and monitoring checks of scripts/relay-deploy-controls.mjs. It needs a
+ * disposable Linux host booted with systemd, root, and BREDITOR_DISPOSABLE_HOST=1:
+ *
+ *   node scripts/relay-deploy-dry-run.mjs --host --relay-binary PATH --native-client PATH [--out RECORD.json]
+ *
  * Both run the reference command unchanged (`serve-documents ... --identity ... --tls-cert ...
  * --tls-key ... --public --operations ...`) with an identity file that reads a local JWKS
  * (`jwksFile`), so tokens are ES256 JWTs this script signs. See experiments/relay/deploy/test/README.
  */
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import { Endpoint } from "./relay-proxy-dry-run/client.mjs";
+import { controls } from "./relay-deploy-controls.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const argv = process.argv.slice(2);
@@ -28,8 +35,19 @@ const systemdImage = option("--systemd-image") ?? "breditor-relay-systemd:dry-ru
 const nativeClient = option("--native-client");
 const outPath = option("--out");
 const keep = argv.includes("--keep");
-const only = option("--only")?.split(",");
+const hostMode = argv.includes("--host");
+const relayBinary = option("--relay-binary");
+const only = hostMode ? ["systemd"] : option("--only")?.split(",");
 if (!nativeClient) throw Error("--native-client PATH (a host build of rehearsal_native_client) is required");
+if (hostMode) {
+  if (process.platform !== "linux" || process.getuid() !== 0 || !existsSync("/run/systemd/system") || process.env.BREDITOR_DISPOSABLE_HOST !== "1") {
+    throw Error("--host installs a system service: it needs root on a disposable Linux host booted with systemd, and BREDITOR_DISPOSABLE_HOST=1");
+  }
+  if (!relayBinary) throw Error("--host needs --relay-binary PATH");
+  for (const path of ["/etc/breditor", "/var/lib/breditor", "/usr/local/bin/breditor-collab-relay", "/etc/systemd/system/breditor-relay.service"]) {
+    if (existsSync(path)) throw Error(`${path} already exists: --host never touches an existing installation`);
+  }
+}
 
 const PREFIX = "brdep";
 const SERVERNAME = "relay.example.com";
@@ -60,6 +78,14 @@ function docker(args, { allowFailure = false, env } = {}) {
     throw Error(`docker ${args.join(" ")} failed: ${error.stderr ?? error.message}`);
   }
 }
+/** A shell command on this machine (--host), with dockerResult's shape. */
+function localResult(script) {
+  try {
+    return { status: 0, stdout: execFileSync("sh", ["-c", script], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 }).trim(), stderr: "" };
+  } catch (error) {
+    return { status: error.status, stdout: String(error.stdout ?? "").trim(), stderr: String(error.stderr ?? "").trim() };
+  }
+}
 function dockerResult(args, input) {
   try {
     return { status: 0, stdout: execFileSync("docker", args, { encoding: "utf8", input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] }).trim(), stderr: "" };
@@ -85,11 +111,12 @@ mkdirSync(tlsDir, { recursive: true, mode: 0o700 });
 const signer = generateKeyPairSync("ec", { namedCurve: "P-256" });
 const kid = randomBytes(6).toString("hex");
 const b64 = value => Buffer.from(value).toString("base64url");
-function jwt(subject) {
+/** An ES256 token for `subject`; `claims`, `header` and `key` override parts of it for refusal checks. */
+function jwt(subject, { claims = {}, header = {}, key = signer.privateKey } = {}) {
   const now = Math.floor(Date.now() / 1000);
-  const head = b64(JSON.stringify({ alg: "ES256", kid, typ: "JWT" }));
-  const body = b64(JSON.stringify({ iss: ISSUER, aud: AUDIENCE, sub: subject, jti: randomBytes(6).toString("hex"), iat: now, exp: now + 3600 }));
-  const signature = sign("sha256", Buffer.from(`${head}.${body}`), { key: signer.privateKey, dsaEncoding: "ieee-p1363" });
+  const head = b64(JSON.stringify({ alg: "ES256", kid, typ: "JWT", ...header }));
+  const body = b64(JSON.stringify({ iss: ISSUER, aud: AUDIENCE, sub: subject, jti: randomBytes(6).toString("hex"), iat: now, exp: now + 7200, ...claims }));
+  const signature = sign("sha256", Buffer.from(`${head}.${body}`), { key, dsaEncoding: "ieee-p1363" });
   return `${head}.${body}.${b64(signature)}`;
 }
 const roles = {};
@@ -97,10 +124,13 @@ function configuration(listenHosts) {
   const ssl = args => execFileSync("openssl", args, { cwd: tlsDir, stdio: ["ignore", "pipe", "pipe"] });
   ssl(["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout", "ca.key", "-out", "ca.pem",
     "-days", "2", "-subj", "/CN=breditor dry-run CA", "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign"]);
-  ssl(["req", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout", "key.pem", "-out", "leaf.csr", "-subj", `/CN=${SERVERNAME}`]);
   writeFileSync(join(tlsDir, "leaf.ext"), `subjectAltName=DNS:${SERVERNAME},${listenHosts.map(ip => `IP:${ip}`).join(",")}\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n`);
-  ssl(["x509", "-req", "-in", "leaf.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial", "-out", "leaf.pem", "-days", "2", "-extfile", "leaf.ext"]);
-  writeFileSync(join(tlsDir, "chain.pem"), Buffer.concat([readFileSync(join(tlsDir, "leaf.pem")), readFileSync(join(tlsDir, "ca.pem"))]));
+  // The second pair is the renewed certificate of the reload check.
+  for (const prefix of ["", "renewed-"]) {
+    ssl(["req", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout", `${prefix}key.pem`, "-out", "leaf.csr", "-subj", `/CN=${SERVERNAME}`]);
+    ssl(["x509", "-req", "-in", "leaf.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial", "-out", "leaf.pem", "-days", "2", "-extfile", "leaf.ext"]);
+    writeFileSync(join(tlsDir, `${prefix}chain.pem`), Buffer.concat([readFileSync(join(tlsDir, "leaf.pem")), readFileSync(join(tlsDir, "ca.pem"))]));
+  }
   for (const name of ["ca.key", "leaf.csr", "leaf.ext", "leaf.pem", "ca.srl"]) rmSync(join(tlsDir, name), { force: true });
   for (const [role, principal] of [["owner", "alice"], ["editor", "bob"], ["administrator", "ops"]]) roles[role] = { principal, token: jwt(principal) };
   const jwk = { ...signer.publicKey.export({ format: "jwk" }), kid, alg: "ES256", use: "sig" };
@@ -151,11 +181,11 @@ let fingerprint;
 let clients = 0;
 const endpoint = localPort => new Endpoint({ port: localPort, servername: SERVERNAME, ca: readFileSync(join(tlsDir, "ca.pem")), origin: ORIGIN, roles, identity: true });
 
-async function createRoom(api, room) {
+async function createRoom(api, room, role = "owner") {
   const document = { format: "breditor/document", formatVersion: 2, schema: profile.schema, schemaFingerprint: fingerprint,
     root: { kind: "element", type: "breditor/document", entityId: null, properties: { "breditor/document-id": room }, children: [paragraph("intro", "Deployed.")] } };
-  const reply = await api.request("POST", "/documents/v1/rooms", { role: "owner", json: { room, languageVersion: 4, configuration: profile, document } });
-  if (reply.status === 201) await api.expect(200, "PUT", `/documents/v1/rooms/${room}/members/bob`, { role: "owner", json: { role: "editor" } });
+  const reply = await api.request("POST", "/documents/v1/rooms", { role, json: { room, languageVersion: 4, configuration: profile, document } });
+  if (reply.status === 201 && role === "owner") await api.expect(200, "PUT", `/documents/v1/rooms/${room}/members/bob`, { role: "owner", json: { role: "editor" } });
   return reply;
 }
 async function session(scenario, api, room) {
@@ -318,23 +348,40 @@ async function systemd() {
   const container = `${PREFIX}-systemd`;
   const bin = join(scratch, "bin");
   mkdirSync(bin, { recursive: true });
+  if (hostMode) return systemdHost(scenario, null, bin);
   const extract = `${PREFIX}-extract`;
   created.containers.add(extract);
   docker(["create", "--name", extract, relayImage]);
   docker(["cp", `${extract}:/usr/local/bin/breditor-collab-relay`, join(bin, "breditor-collab-relay")]);
   remove(extract);
+  return systemdHost(scenario, container, bin);
+}
+/** Install and check the unit in `container`, or on this machine when it is null (--host). */
+async function systemdHost(scenario, container, bin) {
+  if (!container) cpSync(resolve(relayBinary), join(bin, "breditor-collab-relay"));
   const binarySha256 = sha256(readFileSync(join(bin, "breditor-collab-relay")));
-  run(container, ["--privileged", "--cgroupns=private", "--tmpfs", "/run", "--tmpfs", "/run/lock", "-p", "127.0.0.1::8443",
+  if (container) run(container, ["--privileged", "--cgroupns=private", "--tmpfs", "/run", "--tmpfs", "/run/lock", "-p", "127.0.0.1::8443",
     "-v", `${bin}:/opt/stage/bin:ro`, "-v", `${configDir}:/opt/stage/config:ro`, "-v", `${join(deployDir, "breditor-relay.service")}:/opt/stage/breditor-relay.service:ro`, systemdImage]);
-  const sh = (script, allowFailure = false) => docker(["exec", container, "sh", "-c", script], { allowFailure });
-  const shResult = script => dockerResult(["exec", container, "sh", "-c", script]);
+  else {
+    mkdirSync("/opt/stage", { recursive: true });
+    cpSync(bin, "/opt/stage/bin", { recursive: true });
+    cpSync(configDir, "/opt/stage/config", { recursive: true });
+    cpSync(join(deployDir, "breditor-relay.service"), "/opt/stage/breditor-relay.service");
+  }
+  const shResult = script => container ? dockerResult(["exec", container, "sh", "-c", script]) : localResult(script);
+  const sh = (script, allowFailure = false) => {
+    const result = shResult(script);
+    if (result.status === 0) return result.stdout;
+    if (allowFailure) return null;
+    throw Error(`${script.slice(0, 200)} failed (${result.status}): ${result.stderr || result.stdout}`);
+  };
   let state = "";
   for (let i = 0; i < 60; i += 1) {
     state = sh("systemctl is-system-running 2>/dev/null || true");
     if (/running|degraded/u.test(state)) break;
     await pause(500);
   }
-  observe(scenario, "systemd boot state in the container", { state, failedUnits: sh("systemctl --failed --no-legend --plain || true") });
+  observe(scenario, "systemd boot state", { state, failedUnits: sh("systemctl --failed --no-legend --plain || true") });
   const ip = sh("hostname -I").split(/\s+/u)[0];
   // Install exactly as the unit's header describes; replace 10.0.0.5:8443 with the address to serve.
   sh(`set -e
@@ -362,10 +409,13 @@ systemctl daemon-reload`);
   const pid = shown.MainPID;
   check(scenario, "the relay runs as the breditor user", sh(`ps -o user= -p ${pid}`) === "breditor", { user: sh(`ps -o user= -p ${pid}`) });
   const modes = sh("stat -c '%n %U:%G %a' /var/lib/breditor /var/lib/breditor/rooms /var/log/breditor /etc/breditor /etc/breditor/tls/key.pem");
+  roomsFilesystem = sh("findmnt -no FSTYPE -T /var/lib/breditor/rooms", true);
   check(scenario, "StateDirectory/LogsDirectory: rooms and log directories owned by breditor, mode 0700", /\/var\/lib\/breditor breditor:breditor 700/u.test(modes) && /\/var\/lib\/breditor\/rooms breditor:breditor 700/u.test(modes) && /\/var\/log\/breditor breditor:breditor 700/u.test(modes),
     { modes: modes.split("\n") });
   observe(scenario, "relay process confinement as seen in /proc", { status: sh(`grep -E '^(NoNewPrivs|Seccomp|Seccomp_filters|CapEff|CapBnd)' /proc/${pid}/status`).split("\n") });
-  const api = endpoint(port(container, "8443/tcp"));
+  const connect = (overrides = {}) => new Endpoint({ host: container ? "127.0.0.1" : ip, port: container ? port(container, "8443/tcp") : 8443,
+    servername: SERVERNAME, ca: readFileSync(join(tlsDir, "ca.pem")), origin: ORIGIN, roles, identity: true, ...overrides });
+  const api = connect();
   check(scenario, "health over TLS from the host", await waitHealthy(api), {});
   const jobs = await workerJobs(scenario, api, "unit-room", { expectConfined: true });
   observe(scenario, "worker report after confined jobs", { workers: jobs.workers });
@@ -401,8 +451,13 @@ systemctl daemon-reload`);
     { shown: optOut, journal: optJournal });
   sh("rm /etc/systemd/system/breditor-relay.service.d/opt-out.conf && systemctl daemon-reload && systemctl reset-failed breditor-relay; systemctl restart breditor-relay");
   await pause(2000);
-  // Stop drains an open socket.
   await waitHealthy(api, 10);
+  if (hostMode) {
+    await controls({ check, observe, sh, shResult, show, journal, connect, waitHealthy, createRoom, jwt, roles, png, sha256, pause, ip,
+      api, guide: readFileSync(join(root, "docs/PRIVATE_RELAY_DEPLOYMENT.md"), "utf8") });
+    await waitHealthy(api, 10);
+  }
+  // Stop drains an open socket.
   const { ws } = await api.roomSocket("unit-room", "owner");
   const started = Date.now();
   sh("systemctl stop breditor-relay");
@@ -419,14 +474,18 @@ function cleanup() {
   for (const args of created.projects) docker([...args, "down", "-v"], { allowFailure: true });
   for (const name of [...created.containers]) remove(name);
   for (const volume of created.volumes) docker(["volume", "rm", "-f", volume], { allowFailure: true });
+  if (hostMode && !keep) {
+    localResult("systemctl disable --now breditor-relay; rm -rf /etc/systemd/system/breditor-relay.service /etc/systemd/system/breditor-relay.service.d /opt/stage /etc/breditor /var/lib/breditor /var/log/breditor /usr/local/bin/breditor-collab-relay; systemctl daemon-reload; userdel breditor");
+  }
   if (!keep) rmSync(scratch, { recursive: true, force: true });
 }
 
 let failure;
 let systemdInfo = null;
+let roomsFilesystem;
 const startedAt = new Date();
 try {
-  for (const image of [relayImage, systemdImage, DEBIAN]) {
+  for (const image of hostMode ? [] : [relayImage, systemdImage, DEBIAN]) {
     if (docker(["image", "inspect", image], { allowFailure: true }) === null) throw Error(`image ${image} is not present locally (this script never pulls)`);
   }
   configuration(["127.0.0.1", "172.17.0.2", "172.17.0.3", "172.17.0.4", "172.17.0.5"]);
@@ -441,6 +500,8 @@ try {
   failure = error;
 } finally {
   const environment = (() => {
+    if (hostMode) return { host: "this machine (--host)", arch: process.arch, cpu: localResult("lscpu | sed -n 's/^Model name: *//p'").stdout, virtualization: localResult("systemd-detect-virt").stdout,
+      os: localResult(". /etc/os-release && echo \"$PRETTY_NAME\"").stdout, roomsFilesystem: roomsFilesystem ?? null, systemdHost: systemdInfo };
     try {
       return {
         docker: docker(["version", "-f", "{{.Server.Version}} {{.Server.Os}}/{{.Server.Arch}}"]),

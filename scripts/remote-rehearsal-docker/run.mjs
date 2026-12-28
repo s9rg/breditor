@@ -103,6 +103,9 @@ async function main() {
   const options = parseArguments(process.argv.slice(2));
   const arch = ARCHES[options.arch];
   const platform = arch.platform;
+  // On an x86-64 machine the amd64 target runs natively, with the exact reference unit.
+  const native = process.arch === (options.arch === "amd64" ? "x64" : "arm64");
+  const rosetta = arch.rosettaDropIn && !native;
   const out = resolve(options.out);
   if (existsSync(out)) throw Error(`${out} exists; choose a new record path`);
   if (!existsSync(dirname(out))) throw Error(`${dirname(out)} does not exist`);
@@ -116,7 +119,8 @@ async function main() {
   const scratch = mkdtempSync(join(tmpdir(), "breditor-remote-rehearsal-"));
   const environment = {
     format: "breditor/remote-rehearsal-docker-environment", formatVersion: 1,
-    kind: options.arch === "amd64" ? "Docker stand-in for the V1 Linux x64 VM target (owner decision 2026-12-24), Rosetta drop-in (owner decision 2026-12-27)"
+    kind: options.arch === "amd64" && native ? "Docker stand-in, native linux/amd64 with the exact reference unit (the V1 Linux x64 architecture)"
+      : options.arch === "amd64" ? "Docker stand-in for the V1 Linux x64 VM target (owner decision 2026-12-24), Rosetta drop-in (owner decision 2026-12-27)"
       : "Docker stand-in, native linux/arm64 with the exact reference unit (owner decision 2026-12-27)",
     arch: options.arch, rustTarget: arch.rustTarget,
     run, commit, startedAt: new Date().toISOString(), docker: server, images: {}, phases: {},
@@ -261,7 +265,7 @@ async function main() {
     if (options.arch === "amd64") amd64Works("after the systemd host booted");
     const address = docker(["inspect", "-f", `{{(index .NetworkSettings.Networks "${network}").IPAddress}}`, host]);
     await phase("setup-target", () => {
-      const status = dockerStreaming(["exec", "--env-file", envFile, ...(arch.rosettaDropIn ? ["-e", "BREDITOR_REHEARSAL_ROSETTA_DROPIN=1"] : []),
+      const status = dockerStreaming(["exec", "--env-file", envFile, ...(rosetta ? ["-e", "BREDITOR_REHEARSAL_ROSETTA_DROPIN=1"] : []),
         host, "/opt/harness/setup-target.sh", address]);
       if (status !== 0) throw Error(`setting up the target failed with exit status ${status}: ${exec("journalctl -u breditor-relay -o cat --no-pager | tail -20", { allowFailure: true })}`);
     });
@@ -312,7 +316,9 @@ async function main() {
     };
 
     // ------------------------------------------------------------ the rehearsal
-    const label = (options.arch === "amd64"
+    const label = (options.arch === "amd64" && native
+      ? "Docker stand-in, native linux/amd64 container with the exact reference systemd unit, "
+      : options.arch === "amd64"
       ? "Docker stand-in for the V1 Linux x64 VM (owner decision 2026-12-24): linux/amd64 container under Docker Desktop Rosetta, reference systemd unit plus the stand-in-only Rosetta drop-in (ProcSubset=all, ProtectKernelTunables=no, MemoryDenyWriteExecute=no), "
       : "Docker stand-in, native linux/arm64 container with the exact reference systemd unit, ") +
       `ext4 rooms volume, MinIO S3-compatible backups via the AWS CLI; commit ${commit.slice(0, 12)}`;
