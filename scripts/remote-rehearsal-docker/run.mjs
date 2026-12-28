@@ -356,6 +356,8 @@ async function main() {
         ...(options.journalEntries ? ["--journal-entries", options.journalEntries] : []), "--out", `/out/${basename(out)}`]);
     });
     environment.driverExitStatus = driverStatus;
+    // The driver runs as root in the host; on Linux its record keeps that owner and its private mode.
+    exec(`chmod a+r /out/${basename(out)}`, { allowFailure: true });
     environment.objectStore.objects = exec(`aws --endpoint-url "$BREDITOR_REHEARSAL_S3_ENDPOINT" s3 ls --recursive "s3://$BREDITOR_REHEARSAL_S3_BUCKET"`, { allowFailure: true });
     environment.target.unitAfter = exec("systemctl show breditor-relay -p ActiveState,SubState,NRestarts,Result | tr '\\n' ' '", { allowFailure: true });
     environment.target.journalTail = (exec("journalctl -u breditor-relay -o cat --no-pager | grep -v '^{' | tail -40", { allowFailure: true }) ?? "").split("\n");
