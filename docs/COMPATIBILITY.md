@@ -1350,7 +1350,7 @@ mobile behavior, or assistive-technology conformance.
 
 ## Dependency boundary
 
-HTML-only paste is parsed through direct dependency `parse5` `8.0.1`, then
+HTML-only paste is parsed through direct dependency `parse5` `8.1.1`, then
 validated against Breditor's own closed repaired-tree allowlist and flattened
 to plain text. `parse5` in turn declares its `entities` dependency using a
 semver range. The repository lockfile pins the exact graph used by release

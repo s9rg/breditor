@@ -105,9 +105,12 @@ export function restoreNative(surface:HTMLElement,selection:RichSelection|null,m
  const native=surface.ownerDocument.getSelection();if(!native)return;
  // A selected atom gets a native range around its element: Firefox and WebKit send no beforeinput or composition
  // for OS input (emoji panel, dictation, a soft keyboard, an IME) without one. The controllers own every such input.
+ // The iOS keyboard reads the text before the range when it is set and would join a new word to the block above
+ // ("Images" and "hell" became "Imageshell"), so there the range starts in an empty provisional paragraph.
  if(selection?.kind==="node"){
+  surface.querySelector(`[${gapInputAttribute}]`)?.remove();
   const element=[...surface.querySelectorAll<HTMLElement>("[data-rich-block]")].find(candidate=>candidate.dataset["richBlock"]===selection.block);
-  if(element?.parentNode){const range=surface.ownerDocument.createRange();range.selectNode(element);native.removeAllRanges();native.addRange(range);return;}
+  if(element?.parentNode){const range=surface.ownerDocument.createRange();range.selectNode(element);if(iosKeyboard(surface)){const input=provisionalInput(input=>element.before(input),surface.ownerDocument);input.dataset["atom"]="";range.setStart(input,0);}native.removeAllRanges();native.addRange(range);return;}
  }
  surface.querySelector(`[${gapInputAttribute}]`)?.remove();
  if(selection?.kind==="gap"&&model&&placeGapInput(surface,selection,native,model))return;
@@ -121,6 +124,10 @@ export function restoreNative(surface:HTMLElement,selection:RichSelection|null,m
 }
 /** The gap cursor's provisional input: a presentation-only, zero-height paragraph at the gap. */
 export const gapInputAttribute="data-breditor-gap-input";
+/** A provisional input takes no room until an IME composes in it; one before a selected atom also moves nothing. */
+export const provisionalInputStyles=`.breditor-rich-gap-input{height:0;margin:0;padding:0;overflow:hidden;caret-color:transparent}`+
+ `.breditor-rich-gap-input[data-atom]{position:absolute}`+
+ `.breditor-rich-gap-input[data-composing]{position:static;height:auto;overflow:visible;caret-color:auto}`;
 function inGapInput(node:Node):boolean {
  return !!(node.nodeType===1?node as Element:node.parentElement)?.closest(`[${gapInputAttribute}]`);
 }
@@ -135,9 +142,26 @@ function placeGapInput(surface:HTMLElement,gap:Extract<RichSelection,{kind:"gap"
  const element=(node:ElementNode|null)=>node?[...surface.querySelectorAll<HTMLElement>("[data-rich-block]")].find(e=>e.dataset["richBlock"]===id(node))??null:null;
  const next=element(found.next),prev=next?null:element(found.prev);
  if(!next&&!prev)return false;
- const input=d.createElement("p");input.setAttribute(gapInputAttribute,"");input.className="breditor-rich-gap-input";input.append(d.createElement("br"));
- if(next)next.before(input);else prev!.after(input);
- const range=d.createRange();range.setStart(input,0);range.collapse(true);native.removeAllRanges();native.addRange(range);return true;
+ const range=d.createRange();range.setStart(provisionalInput(input=>next?next.before(input):prev!.after(input),d),0);range.collapse(true);native.removeAllRanges();native.addRange(range);return true;
+}
+function provisionalInput(insert:(input:HTMLElement)=>void,d:Document):HTMLElement {
+ const input=d.createElement("p");input.setAttribute(gapInputAttribute,"");input.className="breditor-rich-gap-input";input.append(d.createElement("br"));insert(input);return input;
+}
+/** iOS and iPadOS WebKit; iPadOS reports itself as a Mac. */
+function iosKeyboard(surface:HTMLElement):boolean {
+ const navigator=surface.ownerDocument.defaultView?.navigator;
+ return !!navigator&&(/^iP(?:hone|ad|od)/.test(navigator.platform)||navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+}
+/**
+ * Whether a printable key over a selected atom, gap or whole document is left to the `beforeinput` that follows.
+ * The iOS keyboard never learns of a letter whose keydown is cancelled, so a suggestion tapped for that word replaced
+ * only the later letters ("Hello" became "Hellipsis"). iOS WebKit always sends `beforeinput` while a native range is
+ * inside the surface; other engines may not, so they keep the keydown path.
+ */
+export function leavesKeyToKeyboard(surface:HTMLElement,event:KeyboardEvent):boolean {
+ if(event.metaKey||event.ctrlKey||event.altKey||[...event.key].length!==1||!iosKeyboard(surface))return false;
+ const anchor=surface.ownerDocument.getSelection()?.anchorNode;
+ return !!anchor&&surface.contains(anchor);
 }
 /** Whole-root DOM selection is presentation only, not synthetic native text coordinates. */
 export function restoreDocumentNative(surface:HTMLElement,selection:RichDocumentSelection|null,model?:RichPresentationModel):void {

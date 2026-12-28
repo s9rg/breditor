@@ -1,4 +1,5 @@
 // Render only the admitted Rust AST and its derived non-destructive table geometry.
+import {provisionalInputStyles} from "./selection.js";
 import {applyPageRunning} from "./page_running.js";
 import {applyImageReference,checkedImageReferencePolicy,imageReferenceOf,type RichImageReferencePolicy} from "./image_reference.js";
 import {richEditableRangeFormat,richEditableRangeIdProperty} from "./editable_range.js";
@@ -32,7 +33,8 @@ import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js
 import {richTaskCheckLabel} from "./task_check_label.js";
 import {applyWritingSuggestions,isLongPlainAsciiToken,longTokenAttribute} from "./plain_text_render.js";
 import {richLinkPolicyVersionOfPresentation} from "./standard_inline_v1.js";
-export const structuralBlockStylesV2=`[data-breditor-rich] [data-rich-text]{white-space:pre-wrap;min-height:1em}
+export const structuralBlockStylesV2=`${provisionalInputStyles}
+[data-breditor-rich] [data-rich-text]{white-space:pre-wrap;min-height:1em}
 [data-breditor-rich] p[${longTokenAttribute}]{font-kerning:none}
 [data-breditor-rich] blockquote{border-left:3px solid #9dbbb0;margin:12px 0;padding:1px 16px}
 [data-breditor-rich] pre{font-family:ui-monospace,monospace;background:#f1f5f2;padding:12px;overflow:auto}

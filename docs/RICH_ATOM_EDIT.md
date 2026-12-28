@@ -89,7 +89,11 @@ V2 stock controllers route selected-atom Backspace, Delete, Cut, plain-text past
 ordinary printable keys and matching `beforeinput` events to native methods.
 Printable-key handling is necessary because logical node selections have no DOM
 text range: several engines emit no `beforeinput` in that state. The first-key
-handler cancels its default to prevent duplicate input. Composition, modified
+handler cancels its default to prevent duplicate input. iOS is the exception: a
+cancelled `keydown` hides the letter from the keyboard and its suggestions, so
+there `beforeinput` inserts it. The iOS native range also starts in an empty
+provisional paragraph before the atom, which takes no space; without it the
+keyboard joins the new word to the text above. Composition, modified
 keys and focused widgets retain ownership; read-only blocks non-BMP printable
 keys as well as ordinary letters. Empty or unsupported paste does not delete a
 selection. Structured clipboard placement retains its separate contract.

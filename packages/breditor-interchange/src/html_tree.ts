@@ -1,4 +1,4 @@
-import {defaultTreeAdapter as base,parse,ErrorCodes,Parser,type DefaultTreeAdapterMap,type DefaultTreeAdapterTypes,type ParserOptions,type TreeAdapter} from "parse5";
+import {defaultTreeAdapter as base,parse,type DefaultTreeAdapterMap,type DefaultTreeAdapterTypes,type TreeAdapter} from "parse5";
 import {Budget,boundedBytes,bytes,failLimit,limits,sourceWithinBudget} from "./budget.js";
 export type HtmlNode=DefaultTreeAdapterTypes.ChildNode;
 export type HtmlElement=DefaultTreeAdapterTypes.Element;
@@ -74,7 +74,7 @@ export function htmlTree(source:string,b:Budget):HtmlNode[] {
   // legacy HTML 4 doctype (LibreOffice, Cocoa HTML Writer), which repairs no content.
   // Office "downlevel-revealed" conditional markers (`<![if !supportLists]>`, `<![endif]>`)
   // are bogus comments by design; their revealed content stays ordinary parsed markup.
-  const document=parseLinearAttributes(source,{scriptingEnabled:false,treeAdapter:adapter,onParseError(error){if(error.code==="missing-doctype"||error.code==="non-conforming-doctype"||error.code==="incorrectly-opened-comment"&&officeConditional(source,error.startOffset))return;if(++errors>bound.nodes)failLimit("nodes");}});
+  const document=parse(source,{scriptingEnabled:false,treeAdapter:adapter,onParseError(error){if(error.code==="missing-doctype"||error.code==="non-conforming-doctype"||error.code==="incorrectly-opened-comment"&&officeConditional(source,error.startOffset))return;if(++errors>bound.nodes)failLimit("nodes");}});
   const root=document.childNodes.find((n):n is HtmlElement=>"tagName" in n),nodes=root?[root]:[];
   // A comment before any markup (a fragment that starts with one) is a child of the document itself; it
   // belongs to the body content, where rich V6 owners keep comments.
@@ -84,30 +84,6 @@ export function htmlTree(source:string,b:Budget):HtmlNode[] {
   if(errors)b.loss("html-repaired",errors);
   withinTreeBounds(nodes,bound.nodes,bound.depth);
   return nodes;
-}
-type TokenizerInternals={currentToken:{attrs:{name:string}[];location?:{attrs?:Record<string,unknown>}|null};currentAttr:{name:string};currentLocation:unknown;_leaveAttrName():void;_leaveAttrValue():void;_err(code:string):void};
-/**
- * `parse` with parse5's per-attribute duplicate-name check made linear. parse5 8 checks each new
- * attribute name against every earlier one of the tag (`getTokenAttr`), so one tag with n distinct
- * attributes costs O(n^2) before any tree-adapter hook can see it: about 150,000 attributes fit the
- * 1 MiB source ceiling and took about a minute. A per-tag name set keeps the same first-wins
- * semantics and the same `duplicate-attribute` parse error. Every attribute is still tokenized
- * (linear in the source); `attributes` then truncates what is stored.
- */
-export function parseLinearAttributes(source:string,options:ParserOptions<DefaultTreeAdapterMap>):DefaultTreeAdapterTypes.Document {
-  const parser=new Parser<DefaultTreeAdapterMap>(options),tokenizer=parser.tokenizer as unknown as TokenizerInternals;
-  if(typeof tokenizer._leaveAttrName!=="function"||typeof tokenizer._leaveAttrValue!=="function"||typeof tokenizer._err!=="function")throw Error("Unsupported parse5 tokenizer");
-  const names=new WeakMap<object,Set<string>>();
-  tokenizer._leaveAttrName=function(this:TokenizerInternals){
-    const token=this.currentToken,attr=this.currentAttr;
-    let seen=names.get(token);
-    if(seen===undefined){seen=new Set(token.attrs.map(a=>a.name));names.set(token,seen);}
-    if(seen.has(attr.name)){this._err(ErrorCodes.duplicateAttribute);return;}
-    seen.add(attr.name);token.attrs.push(attr);
-    if(token.location&&this.currentLocation){(token.location.attrs??=Object.create(null) as Record<string,unknown>)[attr.name]=this.currentLocation;this._leaveAttrValue();}
-  };
-  parser.tokenizer.write(source,true);
-  return parser.document;
 }
 /**
  * The final tree bound of every HTML import: a node (element or text) more than `maxDepth`
