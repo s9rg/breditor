@@ -4,14 +4,19 @@ This file records user-visible Breditor changes. Breditor uses semantic
 versions for the supported browser package surface and explicit versions for
 its durable formats and Wasm transport.
 
-## Unreleased
+## 1.0.0-rc.2 - 2026-12-28
+
+The second V1 release candidate, attached to a GitHub pre-release like
+1.0.0-rc.1 and not published to npm. Every package, crate and version constant
+reports `1.0.0-rc.2`. The 1.0.0-rc.1 known limits still apply, except the iOS
+suggestion limit fixed below.
 
 - iOS: the keyboard now sees the first letter typed over a selected image or
   divider, at a gap cursor or over a whole-document selection. The editor used
   to cancel that key press, so tapping a keyboard suggestion left the letter in
   front ("Hello" became "Hellipsis"). The keyboard also no longer joins that
-  word to the text above the selected image or divider. This fixes the 1.0.0-rc.1 known limit in
-  the rich and shared editors.
+  word to the text above the selected image or divider. This fixes the
+  1.0.0-rc.1 known limit in the rich and shared editors.
 - Security: update `parse5` to 8.1.1 for
   [GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84),
   which `npm audit` reported as high severity. In 1.0.0-rc.1, paste and import

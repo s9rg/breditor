@@ -1,6 +1,6 @@
 {
   "name": "@breditor/reference-highlight",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0-rc.2",
   "description": "Callback-free Highlight, Link, RGB24 color, and text-style reference profiles for Breditor",
   "keywords": [
     "rich-text-editor",
@@ -36,7 +36,7 @@
     "access": "public"
   },
   "peerDependencies": {
-    "@breditor/browser": "1.0.0-rc.1"
+    "@breditor/browser": "1.0.0-rc.2"
   },
   "scripts": {
     "clean": "node scripts/clean.mjs",

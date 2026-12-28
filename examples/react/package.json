@@ -1,7 +1,7 @@
 {
   "name": "@breditor/example-react",
   "private": true,
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0-rc.2",
   "type": "module",
   "scripts": {
     "build": "vite build",
@@ -10,9 +10,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@breditor/browser": "1.0.0-rc.1",
-    "@breditor/reference-highlight": "1.0.0-rc.1",
-    "@breditor/wasm": "1.0.0-rc.1",
+    "@breditor/browser": "1.0.0-rc.2",
+    "@breditor/reference-highlight": "1.0.0-rc.2",
+    "@breditor/wasm": "1.0.0-rc.2",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },
