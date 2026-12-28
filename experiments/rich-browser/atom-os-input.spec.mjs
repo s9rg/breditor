@@ -55,6 +55,33 @@ for(const atom of ["rule","image"]){
   await undoTo(page,before);expect(await errors(page)).toEqual([]);
  });
 }
+// The iOS keyboard misses a letter whose keydown is cancelled, so there the letter arrives through beforeinput.
+for(const [name,selection] of [["selected rule",{kind:"node",block:"x"}],["selected image",{kind:"node",block:"x"}],["gap",{kind:"gap",parent:{kind:"document"},before:"b"}]]){
+ test(`iOS: the first letter typed at a ${name} reaches the keyboard and is inserted once`,async({page})=>{
+  const atom=name==="selected image"?"image":"rule",type=async()=>{
+   await mountAtoms(page,["p:a:Before",`${atom}:x`,...name==="gap"?["break:b"]:["p:b:After"]],selection,name==="gap"?{editor:{gapCursor:true}}:{});
+   await page.evaluate(()=>{window.cancelled=[];window.atoms.editor.focus();window.addEventListener("keydown",event=>window.cancelled.push(event.defaultPrevented));});await settle(page);
+   await page.keyboard.type("Hello");await settle(page);
+   return page.evaluate(()=>window.cancelled);
+  };
+  const expected=name==="gap"?["Before","horizontal-rule","Hello","page-break"]:["Before","Hello","After"];
+  expect((await type())[0]).toBe(true);expect(await blocks(page)).toEqual(expected);
+  await page.addInitScript(()=>Object.defineProperty(Navigator.prototype,"platform",{get:()=>"iPhone"}));
+  expect(await type()).toEqual([false,false,false,false,false]);expect(await blocks(page)).toEqual(expected);
+  expect(await errors(page)).toEqual([]);
+ });
+}
+test("iOS: a selected image's native range starts in an empty line that moves nothing and goes with the selection",async({page})=>{
+ await page.addInitScript(()=>Object.defineProperty(Navigator.prototype,"platform",{get:()=>"iPhone"}));
+ await mountAtoms(page,["p:a:Before","image:x","p:b:After"]);
+ const top=()=>page.evaluate(()=>document.querySelector("figure").getBoundingClientRect().top),before=await top();
+ await page.evaluate(()=>{window.atoms.editor.focus();window.atoms.editor.execute({kind:"setSelection",selection:{kind:"node",block:"x"}},true);});await settle(page);
+ const state=()=>page.evaluate(()=>{const range=getSelection().getRangeAt(0),inputs=document.querySelectorAll("[data-breditor-gap-input]");return {inputs:inputs.length,starts:!!inputs[0]?.contains(range.startContainer),image:range.intersectsNode(document.querySelector("figure img,figure")),collapsed:range.collapsed};});
+ expect(await state()).toEqual({inputs:1,starts:true,image:true,collapsed:false});expect(await top()).toBe(before);
+ await compose(page,"日本");await settle(page);expect(await blocks(page)).toEqual(["Before","日本","After"]);
+ expect(await page.evaluate(()=>document.querySelectorAll("[data-breditor-gap-input]").length)).toBe(0);
+ expect(await errors(page)).toEqual([]);
+});
 test("Chromium IME through the DevTools protocol replaces a selected rule",{tag:chromiumCdpTag},async({page})=>{
  const before=await mount(page,"rule");
  const cdp=await page.context().newCDPSession(page);

@@ -16,6 +16,6 @@
     "./wasm-binary": "./dist/wasm/breditor_wasm_bg.wasm",
     "./package.json": "./package.json"
   },
-  "dependencies": {"parse5": "8.0.1"},
+  "dependencies": {"parse5": "8.1.1"},
   "scripts": {"prepack": "node ../../scripts/refuse-unassembled-nested-list-package.mjs"}
 }

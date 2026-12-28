@@ -145,9 +145,6 @@ export function proposeGapAt(surface:HTMLElement,model:RichPresentationModel,x:n
 function ancestry(model:RichPresentationModel,node:ElementNode):number {let depth=0;for(let at=model.parents.get(id(node));at&&at!==model.root;at=model.parents.get(id(at)))depth++;return depth;}
 
 export const richGapCursorStyles=`[data-breditor-gap-layer]{position:relative;height:0;overflow:visible;pointer-events:none}`+
- // The provisional composition input (selection.ts) takes no room until an IME composes in it.
- `.breditor-rich-gap-input{height:0;margin:0;padding:0;overflow:hidden;caret-color:transparent}`+
- `.breditor-rich-gap-input[data-composing]{height:auto;overflow:visible;caret-color:auto}`+
  `.breditor-rich-gap-cursor{position:absolute;height:2px;background:currentColor;animation:breditor-gap-blink 1.06s steps(1) infinite}`+
  `.breditor-rich-gap-cursor[hidden]{display:none}`+
  `.breditor-rich-gap-cursor[data-preview]{animation:none}`+

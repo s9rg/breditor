@@ -600,6 +600,7 @@ describe("parseClipboardHtmlToPlainText", () => {
     const cases: unknown[] = [
       "<p>\u0000</p>",
       "<p>\ud800</p>",
+      "<p>\udc00\udc00</p>",
       "",
       null,
       {},

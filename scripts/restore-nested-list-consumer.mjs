@@ -23,7 +23,7 @@ const tarballs = join(staging, "tarballs");
 await mkdir(tarballs);
 const dependencyHashes = {};
 const dependencyArchives = [];
-for (const name of ["parse5-8.0.1.tgz", "entities-8.0.0.tgz"]) {
+for (const name of ["parse5-8.1.1.tgz", "entities-9.0.0.tgz"]) {
   const source = join(original.record.staging, "tarballs", name);
   assert.equal(await realpath(source), source);
   const bytes = await readFile(source);

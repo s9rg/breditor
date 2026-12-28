@@ -76,3 +76,12 @@ test("shared: the type-around buttons insert a paragraph beside the selected ato
  await page.locator("#b [data-rich-block='x']").first().hover();await settle(page);
  await expect(page.locator("#b [data-breditor-type-around] button:not([hidden])")).toHaveCount(2);
 });
+test("shared iOS: the first letter typed at a selected rule reaches the keyboard and is inserted once",async({page})=>{
+ await page.addInitScript(()=>Object.defineProperty(Navigator.prototype,"platform",{get:()=>"iPhone"}));
+ await mount(page,["p:a:Before","rule:x","p:b:After"]);await focusAt(page,{kind:"node",block:"x"});await settle(page);
+ await page.evaluate(()=>{window.cancelled=[];window.addEventListener("keydown",event=>window.cancelled.push(event.defaultPrevented));});
+ await page.keyboard.type("Hello");await settle(page);
+ const result=await outcome(page);expect(result.same).toBe(true);expect(result.errors).toEqual([]);
+ expect(await blocks(page)).toEqual(["Before","Hello","After"]);
+ expect(await page.evaluate(()=>window.cancelled)).toEqual([false,false,false,false,false]);
+});

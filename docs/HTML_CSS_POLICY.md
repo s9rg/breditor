@@ -190,17 +190,8 @@ other office suites need those applications and accounts; see
 
 ## parse5 upgrades
 
-`parseLinearAttributes` (`src/html_tree.ts`) replaces parse5's private
-`Tokenizer#_leaveAttrName` to make duplicate-attribute checks linear. Two guards
-cover parse5 changes:
-
-1. `tests/parse5_hook_pin.test.ts` fails when the installed parse5 version or
-   the SHA-256 of its tokenizer source differs from `tests/parse5_hook_pin.json`,
-   or when `package.json` no longer pins that exact version.
-2. `tests/parse5_attribute_parity.test.ts` compares the hooked parser with stock
-   `parse5.parse` (tree, attribute order and locations, parse errors).
-
-To upgrade parse5: bump the exact version, re-read `_leaveAttrName` and every
-caller in the new tokenizer, update the hook if they changed, make the parity
-suite pass, and only then record the new version and hash in the pin file.
-At runtime the hook still refuses a tokenizer without the expected methods.
+The packages pin an exact parse5 version and use only its public API. parse5
+8.1.1 or later is required: earlier versions check each attribute name against
+every earlier one of the tag, so one hostile tag took about a minute, and two
+unpaired low surrogates made them throw (GHSA-wp8c-jm64-5g84).
+`tests/resource_limits.test.ts` covers the attribute cost.

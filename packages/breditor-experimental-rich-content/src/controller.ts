@@ -26,7 +26,7 @@ import {richImageLayoutStylesFor} from "./image_layout.js";
 import {pageRunningContentOf,type RichPageRunningContent} from "./page_running.js";
 import {richImageReferenceStyles} from "./image_reference.js";
 import {richLayoutTableStyles} from "./layout_table.js";
-import {readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,isCurrentCaretTarget,gapInputAttribute,crossReferenceShiftCommand,mergeFieldShiftCommand} from "./selection.js";
+import {readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,isCurrentCaretTarget,gapInputAttribute,leavesKeyToKeyboard,crossReferenceShiftCommand,mergeFieldShiftCommand} from "./selection.js";
 import {documentSelectionStyles} from "./document_selection_presentation.js";
 import {requireDocumentBrowserCore} from "./document_core.js";
 import {isDocumentIntent,publishDocumentIntent,publishDocumentReplace,type DocumentIntent} from "./document_intent.js";
@@ -798,6 +798,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   }
   if(this.#model.view.readOnly===true&&event.key==="Enter"&&event.target instanceof Element&&event.target.matches("a[data-rich-embed-link][href],sup[data-rich-footnote-ref]>a[href],sup[data-rich-note-ref]>a[href],section[data-rich-notes] a[role=doc-backlink]"))return;
   if(this.#model.view.readOnly===true&&(["Backspace","Delete","Enter"].includes(event.key)||!mod&&!event.altKey&&[...event.key].length===1||mod&&!event.altKey&&["z","y","b","i","u","k"].includes(event.key.toLowerCase()))){event.preventDefault();return;}
+  // On iOS the typed letter must reach the keyboard: #input inserts it at an atom, gap or whole-document selection.
+  if((["document","gap"].includes(this.#model.view.selection?.kind??"")||this.#atomEditing())&&leavesKeyToKeyboard(this.surface,event))return;
   if(this.#model.view.selection?.kind==="document"&&this.#document){
    const side=({ArrowLeft:"before",ArrowUp:"before",Home:"before",PageUp:"before",ArrowRight:"after",ArrowDown:"after",End:"after",PageDown:"after",Escape:"before"} as const)[event.key as "ArrowLeft"];
    if(side&&!event.altKey&&!event.shiftKey){event.preventDefault();this.#attempt(()=>this.#executeIntent({kind:"collapseDocumentSelection",side}));return;}
@@ -1073,7 +1075,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  #replaceAtomText(value:string):void{const paragraph=this.#allocate("p");this.execute(this.#model.view.historyGrouping==="typing-v1"?{kind:"replaceAtomTypingText",data:{paragraph,text:value,clockMs:this.#clock()}}:{kind:"replaceAtomPlainText",data:{paragraph,text:value}});}
  #startComposition():void {if(this.#composition||this.#model.view.readOnly===true)return;this.#boundary();this.#attempt(()=>{if(this.#model.view.readOnly===true)return;this.#sync();const selection=this.#model.view.selection;if(selection?.kind==="document"&&this.#document){this.#composition={document:true,revision:this.#model.view.revision,finishing:false};return;}
    // An IME, dictation or soft-keyboard composition on a selected atom: its committed text replaces the atom (as a first key does).
-   if(selection?.kind==="node"&&this.#atomEditing()){this.#composition={atom:true,revision:this.#model.view.revision,finishing:false};return;}
+   if(selection?.kind==="node"&&this.#atomEditing()){this.surface.querySelector<HTMLElement>(`[${gapInputAttribute}]`)?.setAttribute("data-composing","");this.#composition={atom:true,revision:this.#model.view.revision,finishing:false};return;}
    // At a gap the IME composes in the provisional input (selection.ts); only the committed text is inserted.
    if(selection?.kind==="gap"){this.surface.querySelector<HTMLElement>(`[${gapInputAttribute}]`)?.setAttribute("data-composing","");this.#composition={gap:true,revision:this.#model.view.revision,finishing:false};return;}
    if(selection?.kind!=="text")return;const cross=selection.anchor.block!==selection.focus.block;if(cross&&!this.#general)return;const node=this.#model.nodes.get(selection.focus.block);if(node)this.#composition={block:id(node),original:text(node),revision:this.#model.view.revision,finishing:false,...(cross?{target:structuredClone(selection)}:{})};});this.#notifySearch();}

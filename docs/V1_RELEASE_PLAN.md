@@ -268,8 +268,8 @@ Owner decision 2026-12-28:
   replaces the "frozen commit" and "record order" wording in earlier decisions.
 - **iOS suggestion bug accepted for RC1 (known risk).** On iOS, the keyboard
   misses the first letter typed over a selected image or divider, so a tapped
-  suggestion can leave that letter in front. The fix is planned for the next
-  build.
+  suggestion can leave that letter in front. Fixed after RC1: on iOS the key is
+  now left to `beforeinput`, and the native range starts in an empty line.
 
 ## How evidence is recorded
 
