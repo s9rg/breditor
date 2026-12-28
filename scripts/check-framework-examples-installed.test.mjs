@@ -7,7 +7,7 @@ import {assertArchiveEntries,consumerManifest,consumerTsconfig,frameworkConsumer
 
 test("every framework example is packed into a consumer that depends only on archives for the SDK", () => {
   const archives = Object.fromEntries(packedPackages.map((name) => [name, `/tmp/archives/${name.replace("@breditor/", "")}.tgz`]));
-  const tools = {typescript: "7.0.2", vite: "8.2.2", "@types/node": "26.4.1"};
+  const tools = {typescript: "7.0.2", vite: "8.2.6", "@types/node": "26.4.1"};
   for (const name of frameworkExamples) {
     const example = JSON.parse(readFileSync(join(repository, "examples", name, "package.json"), "utf8"));
     const manifest = consumerManifest(example, archives, tools);
@@ -80,7 +80,7 @@ test("path containment and dependency presence", () => {
   try {
     mkdirSync(join(consumer, "node_modules/@breditor/editor"), {recursive: true});
     writeFileSync(join(consumer, "node_modules/@breditor/editor/package.json"), "{}");
-    assert.deepEqual(missingDependencies(consumer, {dependencies: {"@breditor/editor": "file:x"}, devDependencies: {vite: "8.2.2"}}), ["vite"]);
+    assert.deepEqual(missingDependencies(consumer, {dependencies: {"@breditor/editor": "file:x"}, devDependencies: {vite: "8.2.6"}}), ["vite"]);
   } finally {
     rmSync(consumer, {recursive: true, force: true});
   }
