@@ -13,8 +13,8 @@ npm run check:v1   # fails until every feature row and gate passes
 
 ## Current state
 
-Source version `1.0.0-rc.1` is the first V1 release candidate, tagged from
-`main`. The target is feature parity with
+Source version `1.0.0-rc.2` is the second V1 release candidate, tagged from
+`main` like `1.0.0-rc.1`. The target is feature parity with
 Tiptap 3.35 and CKEditor 5 v49.1 (see [catalog baseline](V1_CATALOG_BASELINE.md)).
 The [readiness ledger](v1-readiness.json) tracks 57 capability groups and 241
 catalog acceptance cases. `npm run audit:v1` reports the current feature counts
@@ -268,7 +268,7 @@ Owner decision 2026-12-28:
   replaces the "frozen commit" and "record order" wording in earlier decisions.
 - **iOS suggestion bug accepted for RC1 (known risk).** On iOS, the keyboard
   misses the first letter typed over a selected image or divider, so a tapped
-  suggestion can leave that letter in front. Fixed after RC1: on iOS the key is
+  suggestion can leave that letter in front. Fixed in 1.0.0-rc.2: on iOS the key is
   now left to `beforeinput`, and the native range starts in an empty line.
 
 ## How evidence is recorded

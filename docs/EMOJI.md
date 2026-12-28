@@ -1,6 +1,6 @@
 # Emoji: `:` autocomplete, picker and `emoji-shortcode-v1`
 
-Status: implemented opt-in contract for the unpublished `1.0.0-rc.1` source
+Status: implemented opt-in contract for the unpublished `1.0.0-rc.2` source
 checkpoint (local and shared rich editors). Not qualified in real browsers yet;
 see [Evidence and limits](#evidence-and-limits).
 
