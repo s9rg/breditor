@@ -4,6 +4,12 @@ This file records user-visible Breditor changes. Breditor uses semantic
 versions for the supported browser package surface and explicit versions for
 its durable formats and Wasm transport.
 
+## Unreleased
+
+- Server: the documented `BreditorRelayWorkerFailuresRising` alert rule now
+  evaluates when raster and mirror workers are both enabled. Copy the new rule
+  from docs/PRIVATE_RELAY_DEPLOYMENT.md if you use the old one.
+
 ## 1.0.0-rc.2 - 2026-12-28
 
 The second V1 release candidate, attached to a GitHub pre-release like
