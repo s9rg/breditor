@@ -7,7 +7,7 @@ import {join} from "node:path";
 import {candidateReleasePlan} from "./candidate-release/plan.mjs";
 import {candidatePrerequisitePlan,candidateShardIds,candidateShardPlan} from "./candidate-release/shards.mjs";
 import {candidateDispatchMatrix,candidateTierParallelism,candidateTiers,shardNeedsPrerequisites} from "./candidate-release/tiers.mjs";
-import {loadPrebuilt,packPrebuilt,prebuiltFileList,prebuiltManifest} from "./candidate-release/prebuilt.mjs";
+import {loadPrebuilt,packPrebuilt,prebuiltFileList,prebuiltManifest,reusePrebuiltStage} from "./candidate-release/prebuilt.mjs";
 import {fileEvidence,sourceEvidence} from "./candidate-release/evidence.mjs";
 import {runCandidateChecks} from "./verify-candidate.mjs";
 
@@ -174,4 +174,10 @@ test("a shard reuses a prepared prerequisite only while its bundle, source and o
  }finally{
   for(const [name,value] of savedHosted)if(value!==undefined)process.env[name]=value;
   rmSync(root,{recursive:true,force:true});}
+});
+
+test("the installed interchange consumer is always built on the machine that uses it",()=>{
+ const stages={get(){throw new Error("a machine-local stage must not consult the bundle");}};
+ assert.equal(reusePrebuiltStage(".",".",{stages},{id:"installed-rich-interchange"},"",{}),undefined);
+ assert.throws(()=>reusePrebuiltStage(".",".",{stages},{id:"collaboration-build"},"",{}),/must not consult/u);
 });

@@ -4,12 +4,23 @@ This file records user-visible Breditor changes. Breditor uses semantic
 versions for the supported browser package surface and explicit versions for
 its durable formats and Wasm transport.
 
-## Unreleased
+## 1.0.0-rc.1 - 2026-12-28
 
-- Known limits for 0.3.0-rc.1: the CKBox, CKFinder 3 and Uploadcare image
+The first V1 release candidate. It is tagged from `main`, and its packages are
+attached to the GitHub pre-release rather than published to npm
+(docs/V1_RELEASE_PLAN.md). The number skips from `0.3.0-alpha.22` to `1.0.0-rc.1`
+because this is the candidate for V1; final V1 will be `1.0.0`. Every package,
+crate and version constant uses it, so
+`BREDITOR_BROWSER_PACKAGE_VERSION`, `breditorVersion()` and the SDK archive
+names report `1.0.0-rc.1`.
+
+- Known limits for 1.0.0-rc.1: the CKBox, CKFinder 3 and Uploadcare image
   adapters are tested only against mocked services, not live accounts; macOS
   dictation and Windows IME input are tested only with simulated events, not on
-  real hardware.
+  real hardware. On iOS, the keyboard misses the first letter typed over a
+  selected image or divider, so tapping a keyboard suggestion for that word can
+  leave the letter in front ("Hello" became "Hellipsis"). Typing the word
+  without tapping a suggestion is correct.
 - Demos: the examples and developer demo pages share one light and dark look
   and fit phones. The showcase can be published on GitHub Pages.
 - Safari (iOS autocorrect and macOS spelling corrections): accepting a
@@ -59,18 +70,6 @@ its durable formats and Wasm transport.
 - RC device check: the default `https` port is now 4192, and the script refuses
   any port on the browsers' blocked-port list. On the old default, 4190, iOS
   Safari showed only a blank page.
-
-## 0.3.0-rc.1 - 2026-12-24
-
-The first V1 release-candidate version. It is not tagged or published yet: the
-tag is pushed from the frozen pre-tag commit after the frozen qualification run
-(docs/V1_RELEASE_PLAN.md). Every package, crate, lockfile entry and version
-constant moves from `0.3.0-alpha.22` to `0.3.0-rc.1`, so
-`BREDITOR_BROWSER_PACKAGE_VERSION`, `breditorVersion()` and the SDK archive
-names report `0.3.0-rc.1`. The candidate workflow gains a manual `qualify` tier
-for the frozen run: it runs the release-candidate jobs after a non-failing
-readiness audit, while the strict `--require-pre-rc` check still guards the tag
-(owner decision 2026-12-24).
 
 ### Added
 

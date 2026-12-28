@@ -150,12 +150,16 @@ function currentOutputs(root,check,recorded,source){
  return true;
 }
 
+/** These stages leave an installed consumer in the temporary directory, which the bundle does not carry. */
+const machineLocalStages = new Set(["installed-rich-interchange"]);
+
 /**
  * Adopt the prepare job's record of one prerequisite stage when its command and its outputs on disk
  * are unchanged: the log and retained artifacts are copied into this run, and `prebuilt` names the
  * bundle. Returns undefined when the stage must run here instead.
  */
 export function reusePrebuiltStage(root,runDirectory,prebuilt,check,logPath,source){
+ if(machineLocalStages.has(check.id))return undefined;
  const recorded = prebuilt?.stages.get(check.id);
  if(!recorded||!matchesPlan(check,recorded))return undefined;
  try{if(!currentOutputs(root,check,recorded,source))return undefined;}
