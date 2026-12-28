@@ -53,6 +53,10 @@
           "run": "npm ci --ignore-scripts --no-audit --no-fund"
         },
         {
+          "name": "Fetch the locked Rust dependencies",
+          "run": "cargo fetch --locked --manifest-path Cargo.toml\ncargo fetch --locked --manifest-path crates/breditor-collaboration/Cargo.toml"
+        },
+        {
           "name": "Build the SDK and the showcase",
           "run": "npm run build:showcase"
         },
