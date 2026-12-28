@@ -1,6 +1,6 @@
 {
   "name": "@breditor/experimental-nested-lists",
-  "version": "0.3.0-rc.1",
+  "version": "1.0.0-rc.1",
   "private": true,
   "description": "Opt-in Breditor heading and nested-list browser runtime with its paired experimental Wasm engine",
   "license": "MIT OR Apache-2.0",

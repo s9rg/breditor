@@ -4,16 +4,17 @@ This file records user-visible Breditor changes. Breditor uses semantic
 versions for the supported browser package surface and explicit versions for
 its durable formats and Wasm transport.
 
-## 0.3.0-rc.1 - 2026-12-28
+## 1.0.0-rc.1 - 2026-12-28
 
 The first V1 release candidate. It is tagged from `main`, and its packages are
 attached to the GitHub pre-release rather than published to npm
-(docs/V1_RELEASE_PLAN.md). Every package, crate, lockfile entry and version
-constant moves from `0.3.0-alpha.22` to `0.3.0-rc.1`, so
+(docs/V1_RELEASE_PLAN.md). The number skips from `0.3.0-alpha.22` to `1.0.0-rc.1`
+because this is the candidate for V1; final V1 will be `1.0.0`. Every package,
+crate and version constant uses it, so
 `BREDITOR_BROWSER_PACKAGE_VERSION`, `breditorVersion()` and the SDK archive
-names report `0.3.0-rc.1`.
+names report `1.0.0-rc.1`.
 
-- Known limits for 0.3.0-rc.1: the CKBox, CKFinder 3 and Uploadcare image
+- Known limits for 1.0.0-rc.1: the CKBox, CKFinder 3 and Uploadcare image
   adapters are tested only against mocked services, not live accounts; macOS
   dictation and Windows IME input are tested only with simulated events, not on
   real hardware. On iOS, the keyboard misses the first letter typed over a
