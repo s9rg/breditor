@@ -160,3 +160,17 @@ package is GPL-only, AGPL, SSPL or proprietary.
 | `stylis` | 4.4.0 | MIT |
 | `tinyexec` | 1.5.1 | MIT |
 | `ts-dedent` | 2.3.0 | MIT |
+
+## Vite, undici and Vitest security updates (2026-12-28)
+
+- **Versions:** `vite` 8.2.2 to 8.2.6, `undici` 7.29.1 to 7.30.1 and `vitest`
+  5.0.0 to 5.0.3. These are the smallest published versions that clear their
+  `npm audit` entries (Vite 8.2.5 was never published). `npm audit` then
+  reports nothing.
+- **Second Rolldown:** Vite 8.2.6 needs Rolldown 1.2.18 or later, so
+  `package-lock.json` holds 1.2.18 under `node_modules/vite`. The root
+  `rolldown` stays at 1.2.7, because it writes the published Wasm package.
+- **Licenses:** no license is new to the lockfile. Rolldown 1.2.19 lists an
+  optional WebAssembly binding that adds `tslib` (0BSD). The lockfile
+  keeps Vite's copy at 1.2.18, which does not list it. If a later update moves
+  it, review 0BSD first.
