@@ -36,6 +36,8 @@ export function documentedRules(guide) {
 
 export async function controls(context) {
   const { check, sh, journal, waitHealthy, api, jwt, roles } = context;
+  // With an event log configured, events after `listening` go there instead of stdout.
+  const eventLog = () => sh("cat /var/log/breditor/events.jsonl*");
   let last = 10;
   /** A client with its own source address. */
   const client = () => context.connect({ localAddress: `127.0.1.${last += 1}` });
@@ -189,7 +191,7 @@ systemctl daemon-reload && systemctl restart breditor-relay`);
     sh("systemctl reload breditor-relay");
     await context.pause(1000);
     const still = await bob.request("GET", "/documents/v1/rooms/unit-room", { role: "editor" });
-    check(scenario, "a damaged revocation file is reported and the previous list stays in force", still.status === 401 && journal().includes('"kind":"revocations-reload-failed"'), { status: still.status });
+    check(scenario, "a damaged revocation file is reported and the previous list stays in force", still.status === 401 && eventLog().includes('"kind":"revocations-reload-failed"'), { status: still.status });
     revoke([]);
     sh("systemctl reload breditor-relay");
     await context.pause(1000);
@@ -211,7 +213,7 @@ systemctl daemon-reload && systemctl restart breditor-relay`);
     swap("renewed-chain", "key");
     sh("systemctl reload breditor-relay");
     await context.pause(1000);
-    check(scenario, "a mismatched key is reported and the working certificate stays in use", await serial() === renewed && journal().includes('"kind":"tls-certificate-reload-failed"'), {});
+    check(scenario, "a mismatched key is reported and the working certificate stays in use", await serial() === renewed && eventLog().includes('"kind":"tls-certificate-reload-failed"'), {});
     swap("renewed-chain", "renewed-key");
     sh("systemctl reload breditor-relay");
     await held.ws.close();

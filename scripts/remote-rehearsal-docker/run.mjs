@@ -159,13 +159,15 @@ async function main() {
       for (const [name, { reference, platform, use }] of Object.entries(IMAGES)) {
         // Every pinned reference is a multi-arch index; the run's architecture picks the manifest.
         const platformArgs = platform ? ["--platform", arch.platform] : [];
-        let present = docker(["image", "inspect", ...platformArgs, reference], { allowFailure: true }) !== null;
+        // `image inspect --platform` needs a recent Docker, and a native run needs no choice of variant.
+        const inspectArgs = native ? [] : platformArgs;
+        let present = docker(["image", "inspect", ...inspectArgs, reference], { allowFailure: true }) !== null;
         if (!present) {
           log(`pulling ${reference}`);
           docker(["pull", "-q", ...platformArgs, reference]);
           present = true;
         }
-        const inspect = JSON.parse(docker(["image", "inspect", ...platformArgs, reference]))[0];
+        const inspect = JSON.parse(docker(["image", "inspect", ...inspectArgs, reference]))[0];
         environment.images[name] = { reference, platform: platform ? arch.platform : `${inspect.Os}/${inspect.Architecture}`, architecture: inspect.Architecture, id: inspect.Id, created: inspect.Created, use };
       }
     });
