@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## 0.3.0-rc.1 - 2026-12-28
 
+The first V1 release candidate. It is tagged from `main`, and its packages are
+attached to the GitHub pre-release rather than published to npm
+(docs/V1_RELEASE_PLAN.md). Every package, crate, lockfile entry and version
+constant moves from `0.3.0-alpha.22` to `0.3.0-rc.1`, so
+`BREDITOR_BROWSER_PACKAGE_VERSION`, `breditorVersion()` and the SDK archive
+names report `0.3.0-rc.1`.
+
 - Known limits for 0.3.0-rc.1: the CKBox, CKFinder 3 and Uploadcare image
   adapters are tested only against mocked services, not live accounts; macOS
   dictation and Windows IME input are tested only with simulated events, not on
@@ -62,15 +69,6 @@ its durable formats and Wasm transport.
 - RC device check: the default `https` port is now 4192, and the script refuses
   any port on the browsers' blocked-port list. On the old default, 4190, iOS
   Safari showed only a blank page.
-The first V1 release-candidate version. It is not tagged or published yet: the
-tag is pushed from the frozen pre-tag commit after the frozen qualification run
-(docs/V1_RELEASE_PLAN.md). Every package, crate, lockfile entry and version
-constant moves from `0.3.0-alpha.22` to `0.3.0-rc.1`, so
-`BREDITOR_BROWSER_PACKAGE_VERSION`, `breditorVersion()` and the SDK archive
-names report `0.3.0-rc.1`. The candidate workflow gains a manual `qualify` tier
-for the frozen run: it runs the release-candidate jobs after a non-failing
-readiness audit, while the strict `--require-pre-rc` check still guards the tag
-(owner decision 2026-12-24).
 
 ### Added
 

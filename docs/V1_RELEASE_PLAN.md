@@ -13,8 +13,8 @@ npm run check:v1   # fails until every feature row and gate passes
 
 ## Current state
 
-Source version `0.3.0-rc.1` is the first V1 release candidate; it is not tagged
-yet. The target is feature parity with
+Source version `0.3.0-rc.1` is the first V1 release candidate, tagged from
+`main`. The target is feature parity with
 Tiptap 3.35 and CKEditor 5 v49.1 (see [catalog baseline](V1_CATALOG_BASELINE.md)).
 The [readiness ledger](v1-readiness.json) tracks 57 capability groups and 241
 catalog acceptance cases. `npm run audit:v1` reports the current feature counts
