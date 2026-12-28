@@ -1,6 +1,6 @@
 # Content Security Policy and Trusted Types
 
-Status: tested guidance for the unpublished `1.0.0-rc.1` editor packages
+Status: tested guidance for the unpublished `1.0.0-rc.2` editor packages
 (`@breditor/editor`, `@breditor/collaboration`, `@breditor/experimental-rich-content`,
 `@breditor/interchange`, `@breditor/browser`). It covers the editor, its Wasm
 runtimes, and the installed watchdog fixtures described below. Configure the

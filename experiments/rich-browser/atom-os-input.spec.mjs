@@ -74,7 +74,8 @@ for(const [name,selection] of [["selected rule",{kind:"node",block:"x"}],["selec
 test("iOS: a selected image's native range starts in an empty line that moves nothing and goes with the selection",async({page})=>{
  await page.addInitScript(()=>Object.defineProperty(Navigator.prototype,"platform",{get:()=>"iPhone"}));
  await mountAtoms(page,["p:a:Before","image:x","p:b:After"]);
- const top=()=>page.evaluate(()=>document.querySelector("figure").getBoundingClientRect().top),before=await top();
+ // Measured from the page, not the window: selecting an atom below the fold scrolls it into view.
+ const top=()=>page.evaluate(()=>document.querySelector("figure").getBoundingClientRect().top+scrollY),before=await top();
  await page.evaluate(()=>{window.atoms.editor.focus();window.atoms.editor.execute({kind:"setSelection",selection:{kind:"node",block:"x"}},true);});await settle(page);
  const state=()=>page.evaluate(()=>{const range=getSelection().getRangeAt(0),inputs=document.querySelectorAll("[data-breditor-gap-input]");return {inputs:inputs.length,starts:!!inputs[0]?.contains(range.startContainer),image:range.intersectsNode(document.querySelector("figure img,figure")),collapsed:range.collapsed};});
  expect(await state()).toEqual({inputs:1,starts:true,image:true,collapsed:false});expect(await top()).toBe(before);
