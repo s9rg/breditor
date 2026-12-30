@@ -29,7 +29,7 @@ test("the checked-in audit has resolvable sources and evidence without claiming 
     result.featureGaps.map(row => row.id),
     audit.features.filter(row => row.status !== "implemented").map(row => row.id),
   );
-  assert.ok(result.openGates.some(row => row.id === "browser-reliability"));
+  assert.ok(result.openGates.some(row => row.id === "final-rc"));
 });
 
 test("the catalog defines versioned scenarios for the confirmed V1 scope", () => {

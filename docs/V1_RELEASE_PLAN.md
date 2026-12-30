@@ -20,26 +20,24 @@ The [readiness ledger](v1-readiness.json) tracks 57 capability groups and 241
 catalog acceptance cases. `npm run audit:v1` reports the current feature counts
 and qualification gates. Every Tiptap (93) and CKEditor 5 (160) catalog entry
 maps to at least one case.
-- **Gates passed (9 of 12):** `catalog-coverage`, `distribution`,
+- **Gates passed (10 of 12):** `catalog-coverage`, `distribution`,
   `dependency-and-license-review`, `integration-docs-and-support`,
   `release-ci`, `public-relay-hardening`, `compatibility`,
-  `accessibility-input-mobile` and `storage-lifecycle`. The last three passed
-  on qualify run 52350758506 on the 1.0.0-rc.2 commit; the relay gate passed on
-  the [Linux deployment checks](PRIVATE_RELAY_DEPLOYMENT.md).
-- **Gates open (3 of 12):**
-  - `browser-reliability`: the hosted browser matrices passed on 1.0.0-rc.2,
-    and the owner approved the WebKit supported-environment statement
-    (section "Supported environment" of
-    [WebKit fault recovery](WEBKIT_FAULT_RECOVERY.md)). Repeated native Safari
-    sessions on the RC build remain.
+  `accessibility-input-mobile`, `storage-lifecycle` and `browser-reliability`.
+  The last four passed on qualify run 52350758506 on the 1.0.0-rc.2 commit, and
+  `browser-reliability` also on the
+  [native Safari run](archive/qualification/2026-12-30-native-safari-webdriver-rc2.json)
+  of that commit. The relay gate passed on the
+  [Linux deployment checks](PRIVATE_RELAY_DEPLOYMENT.md).
+- **Gates open (2 of 12):**
   - `performance-and-size`: input, memory and cold-start measurements on
     1.0.0-rc.2 are within the
     [approved budgets](SIZE_BUDGETS.md#approved-v1-performance-budgets). The
     four-peer image, replay and relay restart budgets pass on some hosted
     CPUs and miss on others, for the same product code. How they apply to
     hosted runners needs an owner decision, or the timings must improve.
-  - `final-rc`: waits on every other gate and on the manual physical-device,
-    OS-input and native Safari checks (Windows IME waived on 2026-12-23) listed under
+  - `final-rc`: waits on every other gate and on the manual physical-device
+    and OS-input checks (Windows IME waived on 2026-12-23) listed under
     [Known risks and manual checks](#known-risks-and-manual-checks).
 
 Each ledger row's `current` field says what holds now and its `acceptance`
