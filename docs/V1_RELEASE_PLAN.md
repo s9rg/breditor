@@ -33,9 +33,9 @@ maps to at least one case.
   - `performance-and-size`: input, memory and cold-start measurements on
     1.0.0-rc.2 are within the
     [approved budgets](SIZE_BUDGETS.md#approved-v1-performance-budgets). The
-    four-peer image, replay and relay restart budgets pass on some hosted
-    CPUs and miss on others, for the same product code. How they apply to
-    hosted runners needs an owner decision, or the timings must improve.
+    four-peer image, replay and relay restart timings are within the hosted
+    limits approved on 2026-12-30. Measuring them again on an Apple M1 Pro
+    with the 1.0.0-rc.2 build remains.
   - `final-rc`: waits on every other gate and on the manual physical-device
     and OS-input checks (Windows IME waived on 2026-12-23) listed under
     [Known risks and manual checks](#known-risks-and-manual-checks).
