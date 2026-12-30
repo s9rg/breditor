@@ -20,41 +20,24 @@ The [readiness ledger](v1-readiness.json) tracks 57 capability groups and 241
 catalog acceptance cases. `npm run audit:v1` reports the current feature counts
 and qualification gates. Every Tiptap (93) and CKEditor 5 (160) catalog entry
 maps to at least one case.
-- **Gates passed (5 of 12):** `catalog-coverage`, `distribution`,
+- **Gates passed (9 of 12):** `catalog-coverage`, `distribution`,
   `dependency-and-license-review`, `integration-docs-and-support`,
-  `release-ci`. The RC rechecks each of them against the final archives.
-  `release-ci` passed on 2026-12-08: all 855 engineering stages of that
-  plan had passing runs on candidate `f715175`. The full plan on `main` now
-  has 756 stages; the release-candidate and qualify tiers run all of them
-  except the separate reviewed-ledger stage.
-- **Gates open (7 of 12):**
-  - `compatibility`: the V1 source API surface was approved on 2026-12-07.
-    The October 18 shared input-rule readers cannot be recovered. The original
-    hosted f715175 SDK is now the pinned combined shared input-rule reader,
-    and the owner accepted it in their place on 2026-12-18. Its shared upgrade
-    and rollback routes for input-rule journals pass locally and hosted: the
-    scheduled nightly run 51073141638 on `b045fca6` (2026-12-22) passed the
-    pinned-reader stage and the three-engine browser cases. Final RC
-    qualification remains. Historical fixtures for ABI 2 to 4 and earlier
-    languages and journals already restore or refuse on purpose.
-  - `browser-reliability`: the owner approved the WebKit supported-environment
-    statement on 2026-12-18 and its rewording on 2026-12-19
-    (section "Supported environment" of [WebKit fault recovery](WEBKIT_FAULT_RECOVERY.md)).
-    Final RC browser qualification and repeated native Safari sessions on the
-    RC build remain.
-  - `accessibility-input-mobile`: the automated keyboard, accessibility-tree,
-    composition and emulated-touch checks on the final integrated artifact.
-  - `performance-and-size`: latency and memory budgets on named hardware were
-    approved on 2026-12-07 ([approved budgets](SIZE_BUDGETS.md#approved-v1-performance-budgets)).
-    Runs at the remaining supported limits and the final candidate
-    measurements remain.
-  - `public-relay-hardening`: TLS, identity and tenant integration, quotas,
-    containment and deployment tests for a public relay. The deployment
-    target is one Linux x64 VM running the reference systemd unit, rooms on
-    local SSD (ext4 or xfs), backups to S3-compatible object storage (owner
-    decision 2026-12-23).
-  - `storage-lifecycle`: a supported document lifetime, log rotation, asset
-    retention and coordinated restore drills.
+  `release-ci`, `public-relay-hardening`, `compatibility`,
+  `accessibility-input-mobile` and `storage-lifecycle`. The last three passed
+  on qualify run 52350758506 on the 1.0.0-rc.2 commit; the relay gate passed on
+  the [Linux deployment checks](PRIVATE_RELAY_DEPLOYMENT.md).
+- **Gates open (3 of 12):**
+  - `browser-reliability`: the hosted browser matrices passed on 1.0.0-rc.2,
+    and the owner approved the WebKit supported-environment statement
+    (section "Supported environment" of
+    [WebKit fault recovery](WEBKIT_FAULT_RECOVERY.md)). Repeated native Safari
+    sessions on the RC build remain.
+  - `performance-and-size`: input, memory and cold-start measurements on
+    1.0.0-rc.2 are within the
+    [approved budgets](SIZE_BUDGETS.md#approved-v1-performance-budgets). The
+    four-peer image, replay and relay restart budgets pass on some hosted
+    CPUs and miss on others, for the same product code. How they apply to
+    hosted runners needs an owner decision, or the timings must improve.
   - `final-rc`: waits on every other gate and on the manual physical-device,
     OS-input and native Safari checks (Windows IME waived on 2026-12-23) listed under
     [Known risks and manual checks](#known-risks-and-manual-checks).
