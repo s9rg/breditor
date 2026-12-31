@@ -45,9 +45,9 @@ Reference hardware and browsers:
 | Typing, paste and Undo p95 in a paragraph document up to 64 KB, all engines | ≤ 50 ms | ≤ 17 ms (hosted run 46485188421) |
 | Typing and Undo p95 in a 1,024-cell table document, Chromium | ≤ 120 ms | 86 ms hosted, 42–45 ms M1 Pro |
 | Typing and Undo p95 in a 1,024-cell table document, Firefox and WebKit | ≤ 300 ms | 190 / 204 ms hosted; Firefox paste Undo 187 ms on M1 Pro |
-| Local image admission through IndexedDB flush (≤ 10 MiB raster) | ≤ 300 ms desktop, ≤ 500 ms hosted | 62–170 ms M1 Pro; up to 427 ms hosted |
-| Offline replay and exact rendering after reconnect (four-peer raster case) | ≤ 3 s desktop, ≤ 5 s hosted | 0.74–1.69 s M1 Pro; up to 4.20 s hosted |
-| Relay restart through document convergence | ≤ 1 s desktop, ≤ 1.5 s hosted | 0.19–0.48 s M1 Pro; up to 1.05 s hosted |
+| Local image admission through IndexedDB flush (≤ 10 MiB raster) | ≤ 300 ms desktop, ≤ 500 ms hosted | 48–188 ms M1 Pro; up to 427 ms hosted |
+| Offline replay and exact rendering after reconnect (four-peer raster case) | ≤ 3 s desktop, ≤ 5 s hosted | 0.64–1.82 s M1 Pro; up to 4.20 s hosted |
+| Relay restart through document convergence | ≤ 1 s desktop, ≤ 1.5 s hosted | 0.16–0.94 s M1 Pro (1.02 s once on a busy host); up to 1.05 s hosted |
 | Native relay cold start with the saturated 129-file WAL fixture | ≤ 250 ms | 60.7 ms |
 | 30-minute local session, ordinary multi-paragraph document: peak Wasm linear memory | ≤ 16 MiB | 5.19 MiB |
 | 30-minute local session, ordinary document: peak used JavaScript heap | ≤ 16 MiB | 6.84 MiB |

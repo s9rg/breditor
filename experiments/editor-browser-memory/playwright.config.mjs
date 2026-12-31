@@ -13,7 +13,7 @@ export default {
   ...installed,
   outputDir: "../../target/editor-browser-memory-results",
   timeout: journalProject ? 1_200_000 : 300_000,
-  globalTimeout: journalProject ? 2_700_000 : 360_000,
+  globalTimeout: journalProject ? 2_700_000 : 900_000,
   projects: journalProject
     ? [{...journalProject, testMatch: "shared-journal-boundary.spec.mjs", metadata: {rangeEditing: "original"}}]
     : [

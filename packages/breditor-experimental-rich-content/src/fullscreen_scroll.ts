@@ -41,8 +41,8 @@ export function revealFullscreenCaret(surface:HTMLElement,toolbar?:HTMLElement,b
  // A toolbar overlaps the text only while it is pinned; one covering most of the view leaves no better place to scroll to.
  const bar=toolbar?.getBoundingClientRect(),text=surface.getBoundingClientRect(),covered=bar&&bar.height>0&&bar.top<text.bottom&&bar.bottom>text.top?bar.bottom-top:0;
  const pinned=covered>0&&covered<height/2;if(pinned){top+=covered;height-=covered;}
- // A line half under the toolbar cannot be read, so it counts as hidden.
- const visible=(rect:DOMRect)=>rect.bottom-(pinned?Math.min(rect.height,24)/2:0)>top&&rect.top<top+height&&rect.right>left&&rect.left<left+width;
+ // A line half under the toolbar or the keyboard cannot be read, so it counts as hidden.
+ const visible=(rect:DOMRect)=>{const half=Math.min(rect.height,24)/2;return rect.bottom-(pinned?half:0)>top&&rect.top+half<top+height&&rect.right>left&&rect.left<left+width;};
  let rect=caret();if(!rect||visible(rect)||behindToolbar&&(!pinned||rect.bottom<=top-covered||rect.top>=top))return;
  // Scroll the page by the caret's own offset: scrolling its block "nearest" fails inside a block
  // taller than the viewport (it lands on the block's top, or does not move at all).
@@ -68,17 +68,28 @@ export function revealCaretAfterInput(surface:HTMLElement,toolbar?:HTMLElement):
  * When the on-screen keyboard opens, the browser scrolls the caret into view without knowing about a pinned
  * toolbar, which can leave the line behind it. For a second, check whenever scrolling settles; a touch ends that. A caret
  * the reader has scrolled away from stays out of view (a desktop window resize also gets here).
+ *
+ * A finger or pen tap in the editor that opened the keyboard asked for that line, so it is also brought out from under
+ * the keyboard: Chrome on Android can stop short when its address bar returns while it is still scrolling.
  */
 export function revealCaretAfterKeyboard(surface:HTMLElement,toolbar:HTMLElement,ready:()=>boolean,signal:AbortSignal):void {
  const w=surface.ownerDocument.defaultView,view=w?.visualViewport;if(!w||!view)return;
- let height=view.height,scale=view.scale,until=0,timer:number|undefined;
- const stop=():void=>{w.clearTimeout(timer);until=0;};
- const wait=():void=>{if(w.performance.now()>until)return;w.clearTimeout(timer);timer=w.setTimeout(()=>{if(surface.isConnected&&ready())revealFullscreenCaret(surface,toolbar,true);},150);};
+ let height=view.height,scale=view.scale,until=0,tapped=-Infinity,byTap=false,timer:number|undefined,late:number|undefined;
+ const reveal=(behindToolbar:boolean):void=>{if(surface.isConnected&&ready())revealFullscreenCaret(surface,toolbar,behindToolbar);};
+ const stop=():void=>{w.clearTimeout(timer);w.clearTimeout(late);until=0;tapped=-Infinity;};
+ const wait=():void=>{
+  if(w.performance.now()>until)return;
+  w.clearTimeout(timer);timer=w.setTimeout(()=>reveal(true),150);
+  // The browser's own scroll can start half a second after the keyboard; stepping in sooner would move the page twice.
+  if(byTap){w.clearTimeout(late);late=w.setTimeout(()=>reveal(false),600);}
+ };
  view.addEventListener("resize",()=>{
   // Pinch zoom and a collapsing address bar also resize the viewport; only a keyboard takes this much at one scale.
   const opened=view.scale===scale&&height-view.height>120;height=view.height;scale=view.scale;
-  if(opened)until=w.performance.now()+1000;wait();
+  if(opened){const now=w.performance.now();until=now+1000;byTap=now-tapped<2000;}wait();
  },{signal});
  view.addEventListener("scroll",wait,{signal});w.addEventListener("scroll",wait,{signal,passive:true,capture:true});
  w.addEventListener("pointerdown",stop,{signal,passive:true,capture:true});signal.addEventListener("abort",stop,{once:true});
+ // A touch that scrolls ends in pointercancel instead, so only a tap gets here.
+ surface.addEventListener("pointerup",event=>{if(event.pointerType!=="mouse")tapped=w.performance.now();},{signal,passive:true,capture:true});
 }

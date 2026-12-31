@@ -219,6 +219,8 @@ editor.toolbarLayoutState(); // {open, overflow, groups, compact}
   For a second after the keyboard opens, and after each typed change, a caret
   line that ends up behind the pinned toolbar is scrolled out below it. A caret
   the reader has scrolled out of view does not pull the page back.
+  When a finger or pen tap in the editor opened the keyboard, a line left under
+  the keyboard is scrolled out too, once the browser's own scroll has settled.
 
 Covered by jsdom contracts for local and shared coordinators
 (`packages/breditor-editor/tests/toolbar_compact_contract.test.ts`, including
