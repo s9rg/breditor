@@ -272,9 +272,11 @@ test("CLI is cwd-independent, read-only and machine readable; the readiness gate
   assert.equal(gate.status, 1, gate.stderr);
   assert.equal(JSON.parse(gate.stdout).testsExecuted, false);
   const preRc = spawnSync(process.execPath, [script, "--json", "--require-pre-rc"], {cwd: "/tmp", encoding: "utf8"});
-  assert.equal(preRc.status, 1, preRc.stderr);
+  // Passes only while final approval is the one open gate; the refusal itself is tested above on edited ledgers.
+  const onlyFinalOpen = summary.featureGaps.length === 0 && summary.openGates.length === 1 && summary.openGates[0].id === "final-rc";
+  assert.equal(preRc.status, onlyFinalOpen ? 0 : 1, preRc.stderr);
   const preRcSummary = JSON.parse(preRc.stdout);
-  assert.equal(preRcSummary.preRcLedgerComplete, false);
+  assert.equal(preRcSummary.preRcLedgerComplete, onlyFinalOpen);
   assert.equal(preRcSummary.testsExecuted, false);
   assert.equal(readFileSync(auditPath, "utf8"), before);
 });

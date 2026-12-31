@@ -1,0 +1,181 @@
+{
+ "format": "breditor/m1-pro-four-peer-remeasure",
+ "formatVersion": 1,
+ "date": "2026-12-31",
+ "version": "1.0.0-rc.2",
+ "command": "node scripts/verify-candidate.mjs --editor-four-peer-performance",
+ "host": {
+  "cpu": "Apple M1 Pro",
+  "logicalCpus": 10,
+  "memoryBytes": 34359738368,
+  "osRelease": "25.6.0",
+  "macOS": "26.6.2",
+  "node": "v22.14.0"
+ },
+ "raster": {
+  "width": 2048,
+  "height": 1536,
+  "encodedBytes": 9441668,
+  "sha256": "54c2744a3ca8cfc5b58b7ae709125a4071b2ba030dce32068c8b8b3001ce5dd9"
+ },
+ "limits": {
+  "imageAdmissionMs": 300,
+  "offlineReplayMs": 3000,
+  "relayRestartMs": 1000,
+  "source": "docs/SIZE_BUDGETS.md, desktop limits; not raised"
+ },
+ "runs": [
+  {
+   "run": 1,
+   "startedAt": "2026-12-31T07:55:50.925Z",
+   "finishedAt": "2026-12-31T08:02:31.911Z",
+   "source": {
+    "commit": "d76528d56471e4fbbb82277f77d93f3ae8b1d8e0",
+    "dirty": false,
+    "sha256": "a9c4c430101354c2634ded0c98e6e3fab939159943a947bc7717f77195d82b13"
+   },
+   "installationSha256": "ef2a8c5e44b2e68aa4eabc88d37f088551f6989eaf283fafe67fce1b3d497374",
+   "relaySha256": "8635db9206651f1814fc6f58f6416f275fc998481ffbfd6c1e8134671e4efb43",
+   "counts": false,
+   "note": "Eight unrelated CPU-bound processes of another project started at 08:01:15 UTC, 8 seconds after the first browser test, and ran alongside all six samples (load average about 18). One Firefox restart sample took 1020.3 ms against the 1000 ms limit. Whether the extra load caused it was not established.",
+   "slowest": {
+    "imageAdmissionMs": 293,
+    "offlineReplayMs": 2690.3,
+    "relayRestartMs": 1020.3
+   },
+   "withinLimits": false,
+   "samples": [
+    {
+     "browser": "chromium",
+     "browserVersion": "151.0.7922.34",
+     "peers": "same-engine",
+     "imageAdmissionMs": 50.3,
+     "offlineReplayMs": 636.6,
+     "relayRestartMs": 179.3,
+     "exact": true
+    },
+    {
+     "browser": "chromium",
+     "browserVersion": "151.0.7922.34",
+     "peers": "mixed",
+     "imageAdmissionMs": 48.9,
+     "offlineReplayMs": 1694.2,
+     "relayRestartMs": 445.7,
+     "exact": true
+    },
+    {
+     "browser": "firefox",
+     "browserVersion": "153.0",
+     "peers": "same-engine",
+     "imageAdmissionMs": 255,
+     "offlineReplayMs": 2435.3,
+     "relayRestartMs": 1020.3,
+     "exact": true
+    },
+    {
+     "browser": "firefox",
+     "browserVersion": "153.0",
+     "peers": "mixed",
+     "imageAdmissionMs": 217,
+     "offlineReplayMs": 1946.0,
+     "relayRestartMs": 452.2,
+     "exact": true
+    },
+    {
+     "browser": "webkit",
+     "browserVersion": "26.5",
+     "peers": "same-engine",
+     "imageAdmissionMs": 293,
+     "offlineReplayMs": 2690.3,
+     "relayRestartMs": 546.8,
+     "exact": true
+    },
+    {
+     "browser": "webkit",
+     "browserVersion": "26.5",
+     "peers": "mixed",
+     "imageAdmissionMs": 216,
+     "offlineReplayMs": 1527.2,
+     "relayRestartMs": 447.9,
+     "exact": true
+    }
+   ]
+  },
+  {
+   "run": 2,
+   "startedAt": "2026-12-31T12:09:32.787Z",
+   "finishedAt": "2026-12-31T12:14:37.933Z",
+   "source": {
+    "commit": "d76528d56471e4fbbb82277f77d93f3ae8b1d8e0",
+    "dirty": false,
+    "sha256": "a9c4c430101354c2634ded0c98e6e3fab939159943a947bc7717f77195d82b13"
+   },
+   "installationSha256": "b574a53430df72882cbd625ba9043a6c0c8ad024c96ef0d2814fd58121a63423",
+   "relaySha256": "8ecdff445568090f833d145cc618ac486a52bd523e97186771504a4b24891b6c",
+   "counts": true,
+   "note": "Decided before the run: it counts only if none of the known heavy processes of other projects ran alongside, whatever its timings. The Mac was quiet for ten minutes first; a check every 3 seconds saw none of them. Other background work was not measured.",
+   "slowest": {
+    "imageAdmissionMs": 188,
+    "offlineReplayMs": 1815.5,
+    "relayRestartMs": 938.2
+   },
+   "withinLimits": true,
+   "samples": [
+    {
+     "browser": "chromium",
+     "browserVersion": "151.0.7922.34",
+     "peers": "same-engine",
+     "imageAdmissionMs": 48.2,
+     "offlineReplayMs": 639.6,
+     "relayRestartMs": 177.2,
+     "exact": true
+    },
+    {
+     "browser": "chromium",
+     "browserVersion": "151.0.7922.34",
+     "peers": "mixed",
+     "imageAdmissionMs": 48.1,
+     "offlineReplayMs": 1076.5,
+     "relayRestartMs": 180.6,
+     "exact": true
+    },
+    {
+     "browser": "firefox",
+     "browserVersion": "153.0",
+     "peers": "same-engine",
+     "imageAdmissionMs": 151,
+     "offlineReplayMs": 951.7,
+     "relayRestartMs": 161.5,
+     "exact": true
+    },
+    {
+     "browser": "firefox",
+     "browserVersion": "153.0",
+     "peers": "mixed",
+     "imageAdmissionMs": 145,
+     "offlineReplayMs": 1195.5,
+     "relayRestartMs": 179.2,
+     "exact": true
+    },
+    {
+     "browser": "webkit",
+     "browserVersion": "26.5",
+     "peers": "same-engine",
+     "imageAdmissionMs": 188,
+     "offlineReplayMs": 1815.5,
+     "relayRestartMs": 487.0,
+     "exact": true
+    },
+    {
+     "browser": "webkit",
+     "browserVersion": "26.5",
+     "peers": "mixed",
+     "imageAdmissionMs": 182,
+     "offlineReplayMs": 923.7,
+     "relayRestartMs": 938.2,
+     "exact": true
+    }
+   ]
+  }
+ ]
+}
