@@ -195,7 +195,7 @@ test("retained installed browser coverage requires the planned batches and exact
   const consumer=join(fixture,"fresh","consumer"),archives=join(fixture,"fresh","archives");
   mkdirSync(consumer,{recursive:true});
   const archiveEvidence=["browser","experimental-rich-content","collaboration","editor"].map(name=>{
-   const version="1.0.0-rc.2",filename=`breditor-${name}-${version}.tgz`,bytes=Buffer.from(name);
+   const version="1.0.0-rc.3",filename=`breditor-${name}-${version}.tgz`,bytes=Buffer.from(name);
    write(join(archives,filename),bytes);
    return {name:`@breditor/${name}`,version,filename,bytes:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex"),
     integrity:`sha512-${createHash("sha512").update(bytes).digest("base64")}`};

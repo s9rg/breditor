@@ -1,7 +1,7 @@
 # Breditor collaboration application candidate
 
 Optional shared editing for the original Breditor rich editor. This private
-`1.0.0-rc.2` package contains the browser coordinators and their matching
+`1.0.0-rc.3` package contains the browser coordinators and their matching
 application-only Rust/Wasm module. It has no dependency on the experimental
 probe package and does not require a relay for local editing.
 
