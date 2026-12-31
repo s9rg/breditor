@@ -9,6 +9,12 @@ its durable formats and Wasm transport.
 - Server: the documented `BreditorRelayWorkerFailuresRising` alert rule now
   evaluates when raster and mirror workers are both enabled. Copy the new rule
   from docs/PRIVATE_RELAY_DEPLOYMENT.md if you use the old one.
+- Touch and pen: a scroll or pinch that starts on an image, another selectable
+  block or a table selection button no longer selects it and loses the caret.
+  The selection now happens when the tap finishes. Mouse presses still select at
+  once. This applies to the rich and shared editors.
+- Phones: when the on-screen keyboard opens, or while typing, the caret's line no
+  longer stays hidden behind the editor's pinned toolbar.
 
 ## 1.0.0-rc.2 - 2026-12-28
 

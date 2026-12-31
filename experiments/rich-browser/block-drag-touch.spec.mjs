@@ -104,3 +104,37 @@ test("Alt+Shift+ArrowDown moves a selected block range one sibling slot in one U
  expect(await undoDepth(page)).toBe(depth+1);
  await page.evaluate(()=>window.demo.editor.execute({kind:"undo"}));await expect.poll(()=>top(page)).toEqual(initial);
 });
+
+test("a scroll that starts on an image keeps the caret; a finished tap selects the image",async({page,browserName})=>{
+ const selection=()=>page.evaluate(()=>window.demo.editor.view().selection);
+ await page.locator('[data-rich-block="demo-intro"]').tap({position:{x:20,y:8}});
+ await expect.poll(async()=>(await selection())?.kind).toBe("text");
+ const before=await selection(),image=page.locator('figure[data-rich-image="image"] img');
+ // The page must be able to scroll, so Chromium turns the moving touch into a scroll and cancels the pointer.
+ await page.setViewportSize({width:page.viewportSize().width,height:700});
+ await image.evaluate(element=>element.scrollIntoView({block:"center"}));
+ const from=centre(await image.boundingBox()),scrolled=await page.evaluate(()=>scrollY);
+ if(browserName==="chromium"){
+  const cdp=await page.context().newCDPSession(page);
+  const send=(type,y)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints:y===undefined?[]:[{x:from.x,y,id:1}]});
+  await send("touchStart",from.y);
+  expect(await selection()).toEqual(before);
+  for(let step=1;step<=8;step++)await send("touchMove",from.y+step*15);
+  await send("touchEnd");await cdp.detach();
+  await expect.poll(()=>page.evaluate(()=>scrollY)).toBeLessThan(scrolled);
+ }else await image.evaluate((element,{x,y})=>{
+  for(const type of ["pointerdown","pointercancel"])element.dispatchEvent(new PointerEvent(type,{pointerType:"touch",pointerId:1,isPrimary:true,bubbles:true,cancelable:type==="pointerdown",clientX:x,clientY:y}));
+ },from);
+ expect(await selection()).toEqual(before);
+ await image.tap();
+ await expect.poll(selection).toMatchObject({kind:"node",block:"image-block"});
+ // The keyboard's typing goes to the selected image, so the editor has the focus.
+ expect(await page.evaluate(()=>document.activeElement?.closest("[contenteditable=true]")!==null)).toBe(true);
+});
+
+test("a mouse press still selects an image at once",async({page})=>{
+ const image=page.locator('figure[data-rich-image="image"] img');await image.scrollIntoViewIfNeeded();
+ const at=centre(await image.boundingBox());await page.mouse.move(at.x,at.y);await page.mouse.down();
+ expect(await page.evaluate(()=>window.demo.editor.view().selection)).toMatchObject({kind:"node",block:"image-block"});
+ await page.mouse.up();
+});

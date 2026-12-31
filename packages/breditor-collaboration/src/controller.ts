@@ -17,7 +17,7 @@ import {sharedTaskTab} from "./task_actions_v2.js";
 import {flowEdgeEligible,selectedFlowAtom,hiddenOnlyDocument,isHiddenTable,mountRichTypeAround,type RichTypeAround} from "@breditor/experimental-rich-content/rendering";
 import {gapAnnouncement,gapInputIntent,gapKeyPlan,isGapSelection,mountRichGapCursor,proposeGapAt,type RichGapCursorPainter,type RichGapIntent,type RichGapSelection} from "@breditor/experimental-rich-content/rendering";
 import {atomArrowPlan,atomKeyCommands,atomShiftVerticalPlan,shouldApplyDeferred,atomEditEntry,atomEditExit,caretProbe,captionArrowCommands,selectedAtomAnnouncement,type AtomArrowPlan} from "@breditor/experimental-rich-content/rendering";
-import {mountToolbarControl,toolbarControlStyles,isCurrentCaretTarget,mergeFieldShiftCommand,crossReferenceShiftCommand,crossReferenceStyles,crossReferenceIssues,revealCaretAfterInput,type RichControlView} from "@breditor/experimental-rich-content/rendering";
+import {mountToolbarControl,toolbarControlStyles,isCurrentCaretTarget,mergeFieldShiftCommand,crossReferenceShiftCommand,crossReferenceStyles,crossReferenceIssues,revealCaretAfterInput,revealCaretAfterKeyboard,mountRichPick,type RichControlView} from "@breditor/experimental-rich-content/rendering";
 import {planRichCoordinatorToolbar,arrangeRichToolbar,wireFlatRichToolbar,richToolbarLayoutStyles,type RichToolbarLayout,type RichCompactToolbarOptions,type RichToolbarLayoutState,type RichToolbarLayoutView} from "@breditor/experimental-rich-content/rendering";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "@breditor/experimental-rich-content/rendering";
 import {standardSelectionInlineControls,selectionFormatChanges} from "@breditor/experimental-rich-content/rendering";
@@ -208,13 +208,14 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   if(this.#model.view.readOnly===true)this.status.textContent=ui.text("sharedStatusReadOnly",{revision:this.#model.view.revision});
   this.#unsubscribe=options.core.subscribe(event=>{const policy=event.view.readOnlyRevision!==this.#model.view.readOnlyRevision||event.view.readOnly!==this.#model.view.readOnly;if(policy){const composition=this.#composition;this.#composition=undefined;this.#cancelQueue(Error("Editing policy cancelled queued search work"));composition?.release();this.#refresh(false);}else if(!this.#busy&&!this.#composition)this.#refresh(false);try{void Promise.resolve(options.onChange?.(event)).catch(error=>this.#report(error));}catch(error){this.#report(error);}});
   const signal=this.#abort.signal;
-  this.surface.addEventListener("beforeinput",event=>{this.#input(event as InputEvent);if(!this.#composition&&!(event as InputEvent).isComposing)revealCaretAfterInput(this.surface);},{signal});
+  this.surface.addEventListener("beforeinput",event=>{this.#input(event as InputEvent);if(!this.#composition&&!(event as InputEvent).isComposing)revealCaretAfterInput(this.surface,this.toolbar);},{signal});
   this.surface.addEventListener("input",()=>{if(!this.#composition)this.#refresh(false,true);},{signal});
   // V6 contents block: Enter on a selected block reaches its entries; arrows, Enter and Escape work inside them.
   this.surface.addEventListener("keydown",event=>{const s=this.#model.view.selection;if(contentsKey(this.surface,event,s?.kind==="node"?s.block:undefined))event.stopImmediatePropagation();},{capture:true,signal});
   this.surface.addEventListener("keydown",event=>this.#key(event),{signal});
   if(this.#markdownPaste.enabled){this.surface.addEventListener("keyup",event=>this.#markdownPaste.keyup(event),{signal});this.surface.addEventListener("blur",()=>this.#markdownPaste.blur(),{signal});}
-  this.surface.addEventListener("pointerdown",event=>this.#pick(event),{signal});
+  mountRichPick(this.surface,event=>this.#pick(event),signal);
+  revealCaretAfterKeyboard(this.surface,this.toolbar,()=>!this.#disposed&&!this.#busy&&!this.#composition,signal);
   this.surface.addEventListener("click",event=>{
    if(event.detail===0&&(event.target as Element).closest("button[data-select-cell],button[data-select-node]"))this.#pick(event);
   },{signal});

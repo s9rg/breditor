@@ -282,3 +282,27 @@ test.describe("desktop width",()=>{
   expect(await boxes("#small [role=toolbar]")).toEqual(plain);
  });
 });
+
+test("the caret line comes out from behind the pinned toolbar when the keyboard opens, and while typing",async({page})=>{
+ await mount(page);
+ const caretAt=block=>page.evaluate(block=>{
+  const point={block,offset:"2",affinity:"after"};
+  window.phone.editor.focus();window.phone.editor.execute({kind:"setSelection",selection:{kind:"text",anchor:point,focus:point}},true);
+ },block);
+ // Put the caret's line behind the toolbar, as Chrome on Android does after it opens the keyboard.
+ const hide=()=>page.evaluate(()=>{const line=document.querySelector('[data-rich-text="f6"]').getBoundingClientRect();scrollBy(0,line.top-8);});
+ const gap=()=>page.evaluate(()=>document.querySelector('[data-rich-text="f6"]').getBoundingClientRect().top-document.querySelector("main [role=toolbar]").getBoundingClientRect().bottom);
+ await caretAt("f6");await hide();expect(await gap()).toBeLessThan(0);
+ await page.setViewportSize({width:375,height:420});
+ await expect.poll(gap).toBeGreaterThanOrEqual(0);
+ // Typing brings a hidden line out too.
+ await hide();expect(await gap()).toBeLessThan(0);
+ await page.keyboard.type("x");await expect.poll(gap).toBeGreaterThanOrEqual(0);
+ // A caret the reader has scrolled away from does not pull the page back when the viewport shrinks.
+ await page.setViewportSize({width:375,height:812});await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
+ const away=await page.evaluate(()=>{const line=document.querySelector('[data-rich-text="f6"]').getBoundingClientRect();return line.bottom<0;});expect(away).toBe(true);
+ const top=await page.evaluate(()=>scrollY);
+ await page.setViewportSize({width:375,height:420});await page.waitForTimeout(400);
+ expect(await page.evaluate(()=>scrollY)).toBeGreaterThanOrEqual(top);
+ expect(await page.evaluate(()=>window.errors)).toEqual([]);
+});

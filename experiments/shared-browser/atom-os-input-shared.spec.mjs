@@ -85,3 +85,17 @@ test("shared iOS: the first letter typed at a selected rule reaches the keyboard
  expect(await blocks(page)).toEqual(["Before","Hello","After"]);
  expect(await page.evaluate(()=>window.cancelled)).toEqual([false,false,false,false,false]);
 });
+
+test.describe("touch",()=>{
+ test.use({hasTouch:true});
+ test("shared image: a touch that becomes a scroll keeps the caret; a finished tap selects the image",async({page})=>{
+  await mount(page,["p:a:Before","image:x","p:b:After"]);
+  await focusAt(page,caret("a",2));
+  const image=page.locator('#a figure[data-rich-block="x"]');
+  await image.evaluate(element=>{for(const type of ["pointerdown","pointercancel"])element.dispatchEvent(new PointerEvent(type,{pointerType:"touch",pointerId:1,isPrimary:true,bubbles:true,cancelable:type==="pointerdown"}));});
+  await settle(page);expect(await at(page)).toBe("a:2");
+  await image.tap({position:{x:4,y:4}});await settle(page);expect(await at(page)).toBe("node:x");
+  await page.keyboard.insertText("New");await settle(page);
+  expect((await outcome(page)).same).toBe(true);expect(await blocks(page)).toEqual(["Before","New","After"]);
+ });
+});

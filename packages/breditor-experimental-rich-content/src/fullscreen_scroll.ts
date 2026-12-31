@@ -19,9 +19,10 @@ export function restoreFullscreenScroll(target:HTMLElement,scroll:FullscreenScro
 
 /**
  * Scroll the focused editor's caret (the selection focus) into view only when it is outside the
- * visual viewport. A visible caret never moves the page, and the DOM selection itself is never changed.
+ * visual viewport or behind the editor's own pinned `toolbar`. A visible caret never moves the page, and the DOM
+ * selection itself is never changed. `behindToolbar` leaves a caret that is out of view altogether where it is.
  */
-export function revealFullscreenCaret(surface:HTMLElement):void {
+export function revealFullscreenCaret(surface:HTMLElement,toolbar?:HTMLElement,behindToolbar=false):void {
  const d=surface.ownerDocument,w=d.defaultView;
  // Focus may sit in a nested editable inside the surface (an image caption), not the surface itself.
  if(!w||!d.activeElement||!surface.contains(d.activeElement))return;
@@ -35,9 +36,14 @@ export function revealFullscreenCaret(surface:HTMLElement):void {
   return rect.top===0&&rect.bottom===0&&rect.left===0&&rect.right===0?undefined:rect;
  };
  // A software keyboard shrinks the visual viewport, not the layout viewport.
- const view=w.visualViewport,top=view?.offsetTop??0,left=view?.offsetLeft??0,height=view?.height??w.innerHeight,width=view?.width??w.innerWidth;
- const visible=(rect:DOMRect)=>rect.bottom>top&&rect.top<top+height&&rect.right>left&&rect.left<left+width;
- let rect=caret();if(!rect||visible(rect))return;
+ const view=w.visualViewport,left=view?.offsetLeft??0,width=view?.width??w.innerWidth;
+ let top=view?.offsetTop??0,height=view?.height??w.innerHeight;
+ // A toolbar overlaps the text only while it is pinned; one covering most of the view leaves no better place to scroll to.
+ const bar=toolbar?.getBoundingClientRect(),text=surface.getBoundingClientRect(),covered=bar&&bar.height>0&&bar.top<text.bottom&&bar.bottom>text.top?bar.bottom-top:0;
+ const pinned=covered>0&&covered<height/2;if(pinned){top+=covered;height-=covered;}
+ // A line half under the toolbar cannot be read, so it counts as hidden.
+ const visible=(rect:DOMRect)=>rect.bottom-(pinned?Math.min(rect.height,24)/2:0)>top&&rect.top<top+height&&rect.right>left&&rect.left<left+width;
+ let rect=caret();if(!rect||visible(rect)||behindToolbar&&(!pinned||rect.bottom<=top-covered||rect.top>=top))return;
  // Scroll the page by the caret's own offset: scrolling its block "nearest" fails inside a block
  // taller than the viewport (it lands on the block's top, or does not move at all).
  const margin=Math.min(24,height/4);
@@ -53,7 +59,26 @@ export function revealFullscreenCaret(surface:HTMLElement):void {
  * which skips the browser's scroll-to-caret (on phones the on-screen keyboard would cover it). Runs
  * after the next frame so rendering and layout have settled; a visible caret never moves the page.
  */
-export function revealCaretAfterInput(surface:HTMLElement):void {
+export function revealCaretAfterInput(surface:HTMLElement,toolbar?:HTMLElement):void {
  const w=surface.ownerDocument.defaultView;if(!w?.requestAnimationFrame)return;
- w.requestAnimationFrame(()=>{if(surface.isConnected)revealFullscreenCaret(surface);});
+ w.requestAnimationFrame(()=>{if(surface.isConnected)revealFullscreenCaret(surface,toolbar);});
+}
+
+/**
+ * When the on-screen keyboard opens, the browser scrolls the caret into view without knowing about a pinned
+ * toolbar, which can leave the line behind it. For a second, check whenever scrolling settles; a touch ends that. A caret
+ * the reader has scrolled away from stays out of view (a desktop window resize also gets here).
+ */
+export function revealCaretAfterKeyboard(surface:HTMLElement,toolbar:HTMLElement,ready:()=>boolean,signal:AbortSignal):void {
+ const w=surface.ownerDocument.defaultView,view=w?.visualViewport;if(!w||!view)return;
+ let height=view.height,scale=view.scale,until=0,timer:number|undefined;
+ const stop=():void=>{w.clearTimeout(timer);until=0;};
+ const wait=():void=>{if(w.performance.now()>until)return;w.clearTimeout(timer);timer=w.setTimeout(()=>{if(surface.isConnected&&ready())revealFullscreenCaret(surface,toolbar,true);},150);};
+ view.addEventListener("resize",()=>{
+  // Pinch zoom and a collapsing address bar also resize the viewport; only a keyboard takes this much at one scale.
+  const opened=view.scale===scale&&height-view.height>120;height=view.height;scale=view.scale;
+  if(opened)until=w.performance.now()+1000;wait();
+ },{signal});
+ view.addEventListener("scroll",wait,{signal});w.addEventListener("scroll",wait,{signal,passive:true,capture:true});
+ w.addEventListener("pointerdown",stop,{signal,passive:true,capture:true});signal.addEventListener("abort",stop,{once:true});
 }
