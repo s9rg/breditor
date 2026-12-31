@@ -1,0 +1,2333 @@
+{
+ "format": "breditor/rc-device-check-record",
+ "formatVersion": 1,
+ "date": "2026-12-30",
+ "scope": "Release-candidate checks on real devices: docs/RC_DEVICE_CHECKLIST.md, the real-device touch and OS input items in docs/V1_RELEASE_PLAN.md (the iOS Simulator stands in for an iPhone or iPad under the owner decision of 2026-12-24, and an agent may run it). Each run's device label says what ran it; the tester's outcome is the result. Editor checks were recomputed from the recorded editor state by experiments/rc-device-check/steps.mjs.",
+ "build": {
+  "commit": "d76528d56471e4fbbb82277f77d93f3ae8b1d8e0",
+  "commits": [
+   "d76528d56471e4fbbb82277f77d93f3ae8b1d8e0"
+  ],
+  "bundleSha256": "b500b3348f8a49c4f71783d08c07cab1b21b59b48ee4df17f9bb4e84e7c49d88",
+  "clean": true
+ },
+ "verdict": "passed",
+ "checklist": [
+  {
+   "id": "touch-block-drag-ios",
+   "title": "Long-press block drag on a physical iOS device",
+   "profile": "ios",
+   "steps": [
+    "block-drag",
+    "block-drag-undo"
+   ],
+   "status": "passed",
+   "passedBy": [
+    "iPhone 17 Simulator, iOS 26.5, Safari: owner decision 2026-12-24 (Simulator as proof)"
+   ]
+  },
+  {
+   "id": "touch-block-drag-android",
+   "title": "Long-press block drag on a physical Android device",
+   "profile": "android",
+   "steps": [
+    "block-drag",
+    "block-drag-undo"
+   ],
+   "status": "passed",
+   "passedBy": [
+    "Android Emulator arm64, Android 16, Chrome 133, Gboard 15.1: owner decision 2026-12-26 (emulator as proof)"
+   ]
+  },
+  {
+   "id": "os-input-macos-dictation",
+   "title": "macOS dictation replaces a selected image and types at a gap",
+   "profile": "macos",
+   "steps": [
+    "image-replace",
+    "image-undo",
+    "gap-typing"
+   ],
+   "status": "waived",
+   "waiver": "Owner decision 2026-12-27: waived for V1. V1 relies on the automated insertText and insertReplacementText tests in Chromium, Firefox and WebKit; macOS dictation on real hardware is unverified."
+  },
+  {
+   "id": "os-input-ios-keyboard",
+   "title": "iOS soft keyboard replaces a selected image and types at a gap",
+   "profile": "ios",
+   "steps": [
+    "image-replace",
+    "image-undo",
+    "gap-typing"
+   ],
+   "status": "passed",
+   "passedBy": [
+    "iPhone 17 Simulator, iOS 26.5, Safari: owner decision 2026-12-24 (Simulator as proof)"
+   ]
+  },
+  {
+   "id": "os-input-android-keyboard",
+   "title": "Android soft keyboard replaces a selected image and types at a gap",
+   "profile": "android",
+   "steps": [
+    "image-replace",
+    "image-undo",
+    "gap-typing"
+   ],
+   "status": "passed",
+   "passedBy": [
+    "Android Emulator arm64, Android 16, Chrome 133, Gboard 15.1: owner decision 2026-12-26 (emulator as proof)"
+   ]
+  },
+  {
+   "id": "os-input-windows-ime",
+   "title": "Windows IME (Japanese or Chinese) replaces a selected image and types at a gap",
+   "profile": "windows",
+   "steps": [
+    "image-replace",
+    "image-undo",
+    "gap-typing"
+   ],
+   "status": "waived",
+   "waiver": "Owner decision 2026-12-23: waived for V1. V1 relies on the automated composition-event tests in Chromium, Firefox and WebKit; Windows IME composition on real hardware is unverified."
+  }
+ ],
+ "issues": [
+  "Android Emulator arm64, Android 16, Chrome 133, Gboard 15.1: owner decision 2026-12-26 (emulator as proof): tap-caret has a note to triage: Caret is correct at offset 14 inside the word, keyboard opened, nothing changed. But when the keyboard opened the page scrolled the caret line up behind the sticky editor toolbar, so the caret was not visible until scrolling back. Same on both tries. Step restarted once: a scroll swipe that began on the image selected the image..",
+  "Android Emulator arm64, Android 16, Chrome 133, Gboard 15.1: owner decision 2026-12-26 (emulator as proof): tap-caret recorded note, but the editor check says it looks right.",
+  "Android Emulator arm64, Android 16, Chrome 133, Gboard 15.1: owner decision 2026-12-26 (emulator as proof): zoom-scroll has a note to triage: Gestures as instructed were fine: pinch to 5x and back, scroll on filler lines, caret and text unchanged, final tap at end of last line. Finding: a scroll swipe that starts on the image selects the image and loses the caret, seen twice. Smoothness not judged from stills. Restarted once after testing that..",
+  "Android Emulator arm64, Android 16, Chrome 133, Gboard 15.1: owner decision 2026-12-26 (emulator as proof): zoom-scroll recorded note, but the editor check says it looks right.",
+  "iPhone 17 Simulator, iOS 26.5, Safari: owner decision 2026-12-24 (Simulator as proof): zoom-scroll has a note to triage: Everything checkable was right, but smoothness could not be judged from still screenshots on a heavily loaded Mac, so this is a Note, not a Pass. Pinch in, scroll down and up, and pinch out left the caret in filler line 1 and changed nothing. The last tap put the caret at the end of the last line. Safari went back to normal zoom when the editor was first focused..",
+  "iPhone 17 Simulator, iOS 26.5, Safari: owner decision 2026-12-24 (Simulator as proof): zoom-scroll recorded note, but the editor check says it looks right."
+ ],
+ "devices": [
+  {
+   "profile": "android",
+   "label": "Android Emulator arm64, Android 16, Chrome 133, Gboard 15.1: owner decision 2026-12-26 (emulator as proof)",
+   "tester": "Claude Code agent",
+   "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Mobile Safari/537.36",
+   "toolbar": "compact",
+   "isSecureContext": true,
+   "viewport": {
+    "innerWidth": 412,
+    "innerHeight": 811,
+    "visualWidth": 412.19049072265625,
+    "visualHeight": 422.0952453613281,
+    "scale": 1
+   },
+   "build": {
+    "builtCommit": "d76528d56471e4fbbb82277f77d93f3ae8b1d8e0",
+    "builtDirty": false,
+    "bundleSha256": "b500b3348f8a49c4f71783d08c07cab1b21b59b48ee4df17f9bb4e84e7c49d88"
+   },
+   "startedAt": "2026-12-31T04:17:28.550Z",
+   "finishedAt": "2026-12-31T04:43:59.572Z",
+   "source": "target/rc-device-check/results/2026-12-31T04-44-05-771Z-android-87e1d3.json",
+   "pageErrors": [],
+   "counts": {
+    "pass": 13,
+    "fail": 0,
+    "note": 2,
+    "skip": 2,
+    "missing": 0
+   },
+   "steps": [
+    {
+     "id": "tap-caret",
+     "outcome": "note",
+     "note": "Caret is correct at offset 14 inside the word, keyboard opened, nothing changed. But when the keyboard opened the page scrolled the caret line up behind the sticky editor toolbar, so the caret was not visible until scrolling back. Same on both tries. Step restarted once: a scroll swipe that began on the image selected the image.",
+     "check": {
+      "ok": true,
+      "detail": "Caret at offset 14 of the first paragraph."
+     },
+     "testerAgreesWithCheck": false,
+     "after": {
+      "documentSha256": "ee433bbdf9584ecae2c80f81ab98834f2855376c8bb10a8b6ef857d64645828c",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "intro",
+        "offset": "14"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "intro",
+        "offset": "14"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 0,
+      "redoDepth": 0,
+      "caretInView": true,
+      "document": {
+       "format": "breditor/document",
+       "formatVersion": 2,
+       "schema": {
+        "name": "breditor-editor/standard",
+        "version": 6
+       },
+       "schemaFingerprint": "sha256:85abecf89b92a6863e7018543bb2467fae9a5a30bd9e3d5fdc7397b86406e53f",
+       "root": {
+        "kind": "element",
+        "type": "breditor/document",
+        "entityId": null,
+        "properties": {
+         "breditor/document-id": "rc-device-check"
+        },
+        "children": [
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "intro"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Tap in the middle of this sentence to place the caret.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "select"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Long-press the word handles to select it, then drag the handles.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "type"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Type here:",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/image",
+          "entityId": null,
+          "properties": {
+           "breditor/alt-text": "Sample bar chart",
+           "breditor/asset-generation": "seed",
+           "breditor/asset-id": "img-asset",
+           "breditor/block-id": "img",
+           "breditor/decorative": false,
+           "breditor/image-id": "img-image"
+          },
+          "children": [
+           {
+            "kind": "element",
+            "type": "breditor/paragraph",
+            "entityId": null,
+            "properties": {
+             "breditor/block-id": "img-caption"
+            },
+            "children": [
+             {
+              "kind": "text",
+              "text": "Sample chart",
+              "formats": []
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/horizontal-rule",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "rule"
+          },
+          "children": []
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "paste"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Paste after this:",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "toolbar"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Make this word bold with the toolbar.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "move"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Move me below the next paragraph.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "anchor"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Anchor paragraph.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-1"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 1. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-2"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 2. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-3"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 3. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-4"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 4. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-5"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 5. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-6"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 6. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-7"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 7. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-8"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 8. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-9"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 9. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-10"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 10. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-11"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 11. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-12"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 12. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-13"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 13. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-14"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 14. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "bottom"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Last line. Tap at the end of this line.",
+            "formats": []
+           }
+          ]
+         }
+        ]
+       }
+      }
+     },
+     "events": {
+      "caret": 1,
+      "pointerdown": 1,
+      "viewport-resize": 2
+     }
+    },
+    {
+     "id": "long-press-handles",
+     "outcome": "pass",
+     "note": "First try. Cosmetic: after the page scrolled for the keyboard, the block handle was drawn beside the image, not the selected line, until the handle drag.",
+     "check": {
+      "ok": true,
+      "detail": "Range from select:20 to type:6."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "ee433bbdf9584ecae2c80f81ab98834f2855376c8bb10a8b6ef857d64645828c",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "select",
+        "offset": "20"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "type",
+        "offset": "6"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 0,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "caret": 5,
+      "contextmenu": 2,
+      "pointerdown": 1,
+      "viewport-resize": 2
+     }
+    },
+    {
+     "id": "typing-autocorrect",
+     "outcome": "pass",
+     "note": "Third try. Tries 1 and 2: Gboard left teh and i uncorrected, once typing slowly and once fast. No letters doubled; try 1 lost its first space because the keyboard was not open yet. Gboard then corrected the same words in the plain Note box and here. Mac load 180 to 280.",
+     "check": {
+      "ok": true,
+      "detail": "Typed \" I like the new editor toolbar \"."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "6bba18c2277027e0c5d0e99f20e30e2962fa068ba322a4c97b72af06753b7276",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "type",
+        "offset": "41"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "type",
+        "offset": "41"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 11,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "beforeinput:deleteContentBackward": 3,
+      "beforeinput:insertText": 23,
+      "caret": 33,
+      "input:deleteContentBackward": 3,
+      "keydown": 26,
+      "pointerdown": 1,
+      "viewport-resize": 2
+     }
+    },
+    {
+     "id": "dictation",
+     "outcome": "skip",
+     "note": "Emulator: no audio input, so no dictation",
+     "events": {
+      "viewport-resize": 2
+     }
+    },
+    {
+     "id": "ime-japanese",
+     "outcome": "pass",
+     "check": {
+      "ok": true,
+      "detail": "Committed \"日本語\"."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "178416fb123ef450b28ddf7072e06c7199afe4359d12785ee63675211cbabfe1",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "type",
+        "offset": "13"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "type",
+        "offset": "13"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 1,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "beforeinput:insertCompositionText": 9,
+      "caret": 11,
+      "compositionend": 1,
+      "compositionstart": 1,
+      "compositionupdate": 9,
+      "input:insertCompositionText": 9,
+      "keydown": 9,
+      "pointerdown": 1,
+      "viewport-resize": 2
+     }
+    },
+    {
+     "id": "ime-chinese",
+     "outcome": "pass",
+     "note": "Restarted twice. Try 1 was on the English keyboard, tester mistake. Try 2: Gboard was still downloading its Pinyin dictionary and typed plain letters, also in the plain Note box. Worked first time after that.",
+     "check": {
+      "ok": true,
+      "detail": "Committed \"中文\"."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "1686bafdc4bbc1032a1485e5dc39141d8e2a25c4a38b17b5108497685b94c6e9",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "type",
+        "offset": "12"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "type",
+        "offset": "12"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 1,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "beforeinput:insertCompositionText": 17,
+      "caret": 19,
+      "compositionend": 1,
+      "compositionstart": 1,
+      "compositionupdate": 17,
+      "input:insertCompositionText": 17,
+      "keydown": 17,
+      "pointerdown": 1,
+      "viewport-resize": 2
+     }
+    },
+    {
+     "id": "ime-korean",
+     "outcome": "pass",
+     "check": {
+      "ok": true,
+      "detail": "Committed \"한국어 \"."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "ca46bc6dfdb56075c29b1972d14d81a13ab612d7d13983a888a62a5a1ca5289c",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "type",
+        "offset": "14"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "type",
+        "offset": "14"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 1,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "beforeinput:insertCompositionText": 12,
+      "beforeinput:insertText": 1,
+      "caret": 15,
+      "compositionend": 1,
+      "compositionstart": 1,
+      "compositionupdate": 12,
+      "input:insertCompositionText": 12,
+      "input:insertText": 1,
+      "keydown": 13,
+      "pointerdown": 1,
+      "viewport-resize": 2
+     }
+    },
+    {
+     "id": "image-replace",
+     "outcome": "pass",
+     "check": {
+      "ok": true,
+      "detail": "Image replaced by \"Photo\"."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "4eb1d6e0be80b5af27c7d644d288a9bd092372bf3f485db2be697a86f3380c58",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "br:e19b9116-99b3-46eb-8830-d866154250a2:p:0",
+        "offset": "5"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "br:e19b9116-99b3-46eb-8830-d866154250a2:p:0",
+        "offset": "5"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 1,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "beforeinput:insertText": 5,
+      "caret": 6,
+      "keydown": 5,
+      "pointerdown": 1,
+      "viewport-resize": 21
+     }
+    },
+    {
+     "id": "image-undo",
+     "outcome": "pass",
+     "note": "One Undo, first try. Typed with largest key gap 241 ms, Mac load 18.",
+     "check": {
+      "ok": true,
+      "detail": "Image restored; Undo depth 0, Redo depth 1."
+     },
+     "testerAgreesWithCheck": true,
+     "continued": true,
+     "after": {
+      "documentSha256": "ee433bbdf9584ecae2c80f81ab98834f2855376c8bb10a8b6ef857d64645828c",
+      "selection": {
+       "block": "img",
+       "kind": "node"
+      },
+      "undoDepth": 0,
+      "redoDepth": 1,
+      "caretInView": false
+     },
+     "events": {
+      "caret": 1,
+      "pointerdown": 1,
+      "viewport-resize": 2
+     }
+    },
+    {
+     "id": "gap-typing",
+     "outcome": "pass",
+     "check": {
+      "ok": true,
+      "detail": "Inserted \"between\" at the gap."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "1c6a0c96c4a64db91d0366a19e96dc4c950ac2490abf5e3d432b96276e1e4364",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "br:fb3b66e5-a0a2-4bab-b333-a20978a497e2:p:0",
+        "offset": "7"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "br:fb3b66e5-a0a2-4bab-b333-a20978a497e2:p:0",
+        "offset": "7"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 1,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "beforeinput:insertText": 7,
+      "caret": 7,
+      "keydown": 7,
+      "pointerdown": 1,
+      "viewport-resize": 17
+     }
+    },
+    {
+     "id": "paste",
+     "outcome": "skip",
+     "note": "Not run: the emulator shares the Mac clipboard and the owner clipboard could not be fully saved and restored. Paste passed here on rc.1 on 2026-12-27.",
+     "events": {
+      "viewport-resize": 2
+     }
+    },
+    {
+     "id": "toolbar-bold",
+     "outcome": "pass",
+     "note": "Restarted once: the tester sent an extra tap before the long press, so the page moved and other text was selected. Clean on the redo.",
+     "check": {
+      "ok": true,
+      "detail": "Bold: \"bold\"."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "da5ebbf1f290160caa729ef85b5665f5481bdab67e5b1daee4e6e7e96e4c4225",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "toolbar",
+        "offset": "15"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "toolbar",
+        "offset": "19"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 1,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "caret": 2,
+      "contextmenu": 1,
+      "pointerdown": 2,
+      "viewport-resize": 12
+     }
+    },
+    {
+     "id": "undo-redo",
+     "outcome": "pass",
+     "check": {
+      "ok": true,
+      "detail": "Back to the seed; Redo depth 1."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "ee433bbdf9584ecae2c80f81ab98834f2855376c8bb10a8b6ef857d64645828c",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "type",
+        "offset": "10"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "type",
+        "offset": "10"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 0,
+      "redoDepth": 1,
+      "caretInView": true
+     },
+     "events": {
+      "beforeinput:insertText": 8,
+      "caret": 12,
+      "keydown": 8,
+      "pointerdown": 4,
+      "viewport-resize": 2
+     }
+    },
+    {
+     "id": "block-drag",
+     "outcome": "pass",
+     "note": "First drag. Blue drop line showed below Anchor paragraph, no text menu, page did not scroll. Beforehand a scroll that began on the line above moved the handle to that line, so Move me was tapped again first.",
+     "check": {
+      "ok": true,
+      "detail": "\"Move me\" is now block 9, after the anchor."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "c67b236f50754f99fe6c7fa9d74633c852e4db9aa1c48039ad019a4269f1ed67",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "move",
+        "offset": "18"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "move",
+        "offset": "18"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 1,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "caret": 3,
+      "pointerdown": 4,
+      "viewport-resize": 10
+     }
+    },
+    {
+     "id": "block-drag-undo",
+     "outcome": "pass",
+     "check": {
+      "ok": true,
+      "detail": "Order restored with one Undo."
+     },
+     "testerAgreesWithCheck": true,
+     "continued": true,
+     "after": {
+      "documentSha256": "ee433bbdf9584ecae2c80f81ab98834f2855376c8bb10a8b6ef857d64645828c",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "move",
+        "offset": "18"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "move",
+        "offset": "18"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 0,
+      "redoDepth": 1,
+      "caretInView": true
+     },
+     "events": {
+      "caret": 1,
+      "pointerdown": 1,
+      "viewport-resize": 11
+     }
+    },
+    {
+     "id": "zoom-scroll",
+     "outcome": "note",
+     "note": "Gestures as instructed were fine: pinch to 5x and back, scroll on filler lines, caret and text unchanged, final tap at end of last line. Finding: a scroll swipe that starts on the image selects the image and loses the caret, seen twice. Smoothness not judged from stills. Restarted once after testing that.",
+     "check": {
+      "ok": true,
+      "detail": "Caret in the last line; nothing changed."
+     },
+     "testerAgreesWithCheck": false,
+     "after": {
+      "documentSha256": "ee433bbdf9584ecae2c80f81ab98834f2855376c8bb10a8b6ef857d64645828c",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "bottom",
+        "offset": "39"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "bottom",
+        "offset": "39"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 0,
+      "redoDepth": 0,
+      "caretInView": true,
+      "document": {
+       "format": "breditor/document",
+       "formatVersion": 2,
+       "schema": {
+        "name": "breditor-editor/standard",
+        "version": 6
+       },
+       "schemaFingerprint": "sha256:85abecf89b92a6863e7018543bb2467fae9a5a30bd9e3d5fdc7397b86406e53f",
+       "root": {
+        "kind": "element",
+        "type": "breditor/document",
+        "entityId": null,
+        "properties": {
+         "breditor/document-id": "rc-device-check"
+        },
+        "children": [
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "intro"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Tap in the middle of this sentence to place the caret.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "select"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Long-press the word handles to select it, then drag the handles.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "type"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Type here:",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/image",
+          "entityId": null,
+          "properties": {
+           "breditor/alt-text": "Sample bar chart",
+           "breditor/asset-generation": "seed",
+           "breditor/asset-id": "img-asset",
+           "breditor/block-id": "img",
+           "breditor/decorative": false,
+           "breditor/image-id": "img-image"
+          },
+          "children": [
+           {
+            "kind": "element",
+            "type": "breditor/paragraph",
+            "entityId": null,
+            "properties": {
+             "breditor/block-id": "img-caption"
+            },
+            "children": [
+             {
+              "kind": "text",
+              "text": "Sample chart",
+              "formats": []
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/horizontal-rule",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "rule"
+          },
+          "children": []
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "paste"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Paste after this:",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "toolbar"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Make this word bold with the toolbar.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "move"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Move me below the next paragraph.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "anchor"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Anchor paragraph.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-1"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 1. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-2"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 2. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-3"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 3. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-4"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 4. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-5"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 5. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-6"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 6. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-7"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 7. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-8"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 8. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-9"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 9. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-10"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 10. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-11"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 11. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-12"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 12. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-13"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 13. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-14"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 14. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "bottom"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Last line. Tap at the end of this line.",
+            "formats": []
+           }
+          ]
+         }
+        ]
+       }
+      }
+     },
+     "events": {
+      "caret": 2,
+      "pointerdown": 12,
+      "viewport-resize": 16
+     }
+    },
+    {
+     "id": "keyboard-cover",
+     "outcome": "pass",
+     "note": "First try passed, but the line was already above the keyboard, so redone with it lower down. The page then scrolled the line to just above the keyboard and every letter showed. Gboard wrote Visible with a capital after the full stop.",
+     "check": {
+      "ok": true,
+      "detail": "The caret stayed in the visible viewport while typing."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "4a43ddc7e8b1fc180bd3d9580fcfc6c8349106efe133f86246b7dc3c61bbba37",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "bottom",
+        "offset": "47"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "bottom",
+        "offset": "47"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 2,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "beforeinput:insertText": 8,
+      "caret": 9,
+      "keydown": 8,
+      "pointerdown": 1,
+      "viewport-resize": 13
+     }
+    }
+   ]
+  },
+  {
+   "profile": "ios",
+   "label": "iPhone 17 Simulator, iOS 26.5, Safari: owner decision 2026-12-24 (Simulator as proof)",
+   "tester": "Claude Code agent",
+   "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Mobile/15E148 Safari/604.1",
+   "toolbar": "compact",
+   "isSecureContext": true,
+   "viewport": {
+    "innerWidth": 402,
+    "innerHeight": 714,
+    "visualWidth": 402,
+    "visualHeight": 714,
+    "scale": 1
+   },
+   "build": {
+    "builtCommit": "d76528d56471e4fbbb82277f77d93f3ae8b1d8e0",
+    "builtDirty": false,
+    "bundleSha256": "b500b3348f8a49c4f71783d08c07cab1b21b59b48ee4df17f9bb4e84e7c49d88"
+   },
+   "startedAt": "2026-12-31T00:28:04.414Z",
+   "finishedAt": "2026-12-31T01:02:15.478Z",
+   "source": "target/rc-device-check/results/2026-12-31T01-02-26-872Z-ios-d32d15.json",
+   "pageErrors": [],
+   "counts": {
+    "pass": 11,
+    "fail": 0,
+    "note": 1,
+    "skip": 5,
+    "missing": 0
+   },
+   "steps": [
+    {
+     "id": "tap-caret",
+     "outcome": "pass",
+     "note": "IOS put the caret at the end of the tapped word (offset 17), its usual word-edge snapping. Keyboard opened, nothing changed.",
+     "check": {
+      "ok": true,
+      "detail": "Caret at offset 17 of the first paragraph."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "ee433bbdf9584ecae2c80f81ab98834f2855376c8bb10a8b6ef857d64645828c",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "intro",
+        "offset": "17"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "intro",
+        "offset": "17"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 0,
+      "redoDepth": 0,
+      "caretInView": false
+     },
+     "events": {
+      "caret": 1,
+      "pointerdown": 1,
+      "viewport-resize": 17
+     }
+    },
+    {
+     "id": "long-press-handles",
+     "outcome": "pass",
+     "note": "Try 1, will be redone. In try 1 the opening keyboard scrolled the page under the held finger, so the range grew to the next paragraph by itself. Try 2: the word was selected with two handles and the menu, and dragging the end handle extended the range into Type here. It took four drags, because the range end sits above the synthetic finger. Text unchanged.",
+     "check": {
+      "ok": true,
+      "detail": "Range from select:20 to type:7."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "ee433bbdf9584ecae2c80f81ab98834f2855376c8bb10a8b6ef857d64645828c",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "select",
+        "offset": "20"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "type",
+        "offset": "7"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 0,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "caret": 16,
+      "pointerdown": 7,
+      "viewport-resize": 22
+     }
+    },
+    {
+     "id": "typing-autocorrect",
+     "outcome": "pass",
+     "check": {
+      "ok": true,
+      "detail": "Typed \" I like the new editor for \"."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "1b15f6ad5675a44097bfa6c737589a4044bb7e17226c2f6feef95c859e6c4ce0",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "type",
+        "offset": "37"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "type",
+        "offset": "37"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 7,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "beforeinput:insertReplacementText": 2,
+      "beforeinput:insertText": 24,
+      "caret": 29,
+      "keydown": 23,
+      "pointerdown": 1,
+      "viewport-resize": 17
+     }
+    },
+    {
+     "id": "dictation",
+     "outcome": "skip",
+     "note": "Simulator: no dictation / no system IME",
+     "events": {
+      "viewport-resize": 14
+     }
+    },
+    {
+     "id": "ime-japanese",
+     "outcome": "skip",
+     "note": "Simulator: no dictation / no system IME",
+     "events": {
+      "viewport-resize": 17
+     }
+    },
+    {
+     "id": "ime-chinese",
+     "outcome": "skip",
+     "note": "Simulator: no dictation / no system IME",
+     "events": {
+      "viewport-resize": 17
+     }
+    },
+    {
+     "id": "ime-korean",
+     "outcome": "skip",
+     "note": "Simulator: no dictation / no system IME",
+     "events": {
+      "viewport-resize": 15
+     }
+    },
+    {
+     "id": "image-replace",
+     "outcome": "pass",
+     "note": "Try 1. A tap on the image selected it, no helper used. Five on-screen key taps gave Photo once (automatic capital), the line stayed, and the predictive bar showed the full word. The key gaps are in the next step’s note.",
+     "check": {
+      "ok": true,
+      "detail": "Image replaced by \"Photo\"."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "6b9d2b07f6d7e5f231b93f7de22927bd99cca823a5403a301167f78ee52f8e47",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "br:dfc750ab-bb15-4fc9-862c-55243de7c470:p:0",
+        "offset": "5"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "br:dfc750ab-bb15-4fc9-862c-55243de7c470:p:0",
+        "offset": "5"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 1,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "beforeinput:insertText": 5,
+      "caret": 6,
+      "keydown": 5,
+      "pointerdown": 1,
+      "viewport-resize": 19
+     }
+    },
+    {
+     "id": "image-undo",
+     "outcome": "pass",
+     "note": "Try 1, no retries. Gaps between the five key presses of the previous step: 104, 130, 104 and 117 ms, all under 750 ms. One Undo restored the image, selected again, and removed Photo. Undo went grey and Redo became available.",
+     "check": {
+      "ok": true,
+      "detail": "Image restored; Undo depth 0, Redo depth 1."
+     },
+     "testerAgreesWithCheck": true,
+     "continued": true,
+     "after": {
+      "documentSha256": "ee433bbdf9584ecae2c80f81ab98834f2855376c8bb10a8b6ef857d64645828c",
+      "selection": {
+       "block": "img",
+       "kind": "node"
+      },
+      "undoDepth": 0,
+      "redoDepth": 1,
+      "caretInView": false
+     },
+     "events": {
+      "caret": 1,
+      "pointerdown": 1,
+      "viewport-resize": 18
+     }
+    },
+    {
+     "id": "gap-typing",
+     "outcome": "pass",
+     "note": "Try 1, no retries, no helper. A tap in the gap showed the blinking horizontal bar and the iOS caret beside it. On-screen keys gave Between once (automatic capital). Image and line stayed. The predictive bar showed the full word.",
+     "check": {
+      "ok": true,
+      "detail": "Inserted \"Between\" at the gap."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "488060f8d44399338add2e1674f672c3ac17e7f3d3a26323e57effc11fdb6733",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "br:844bbc6d-5921-4684-ae9c-fe2b68594b0c:p:0",
+        "offset": "7"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "br:844bbc6d-5921-4684-ae9c-fe2b68594b0c:p:0",
+        "offset": "7"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 1,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "beforeinput:insertText": 7,
+      "caret": 7,
+      "keydown": 7,
+      "pointerdown": 1,
+      "viewport-resize": 19
+     }
+    },
+    {
+     "id": "paste",
+     "outcome": "skip",
+     "note": "Not run. The simulator shares its pasteboard with the Mac, and the Mac clipboard must not be overwritten.",
+     "events": {
+      "viewport-resize": 16
+     }
+    },
+    {
+     "id": "toolbar-bold",
+     "outcome": "pass",
+     "note": "The first long-press opened the keyboard, the page moved under the held finger, and the range grew up into the image caption. A double-tap with the keyboard open then selected only the word. Bold in the toolbar worked, the selection stayed, and the text did not change.",
+     "check": {
+      "ok": true,
+      "detail": "Bold: \"bold\"."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "da5ebbf1f290160caa729ef85b5665f5481bdab67e5b1daee4e6e7e96e4c4225",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "toolbar",
+        "offset": "15"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "toolbar",
+        "offset": "19"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 1,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "caret": 6,
+      "pointerdown": 5,
+      "viewport-resize": 19
+     }
+    },
+    {
+     "id": "undo-redo",
+     "outcome": "pass",
+     "note": "One Undo removed all the typed text, Redo restored it, and Undo removed it again. Small oddity: after Undo the predictive bar still offered completions of the removed word two.",
+     "check": {
+      "ok": true,
+      "detail": "Back to the seed; Redo depth 1."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "ee433bbdf9584ecae2c80f81ab98834f2855376c8bb10a8b6ef857d64645828c",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "type",
+        "offset": "10"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "type",
+        "offset": "10"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 0,
+      "redoDepth": 1,
+      "caretInView": true
+     },
+     "events": {
+      "beforeinput:insertText": 8,
+      "caret": 12,
+      "keydown": 8,
+      "pointerdown": 4,
+      "viewport-resize": 20
+     }
+    },
+    {
+     "id": "block-drag",
+     "outcome": "pass",
+     "note": "Try 1, no retries. Keyboard closed, handle held 800 ms, then dragged slowly. No text menu opened. Screenshots during the drag show the blue drop line below Anchor paragraph, the only drop position on this path. After release Move me was below it and the page had not scrolled. The keyboard opened again after the drop.",
+     "check": {
+      "ok": true,
+      "detail": "\"Move me\" is now block 9, after the anchor."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "c67b236f50754f99fe6c7fa9d74633c852e4db9aa1c48039ad019a4269f1ed67",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "move",
+        "offset": "18"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "move",
+        "offset": "18"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 1,
+      "redoDepth": 0,
+      "caretInView": false
+     },
+     "events": {
+      "caret": 2,
+      "pointerdown": 2,
+      "viewport-resize": 21
+     }
+    },
+    {
+     "id": "block-drag-undo",
+     "outcome": "pass",
+     "note": "Try 1, no retries. One Undo in the toolbar put Move me back above Anchor paragraph. Undo went grey and Redo became available. The handle followed the block.",
+     "check": {
+      "ok": true,
+      "detail": "Order restored with one Undo."
+     },
+     "testerAgreesWithCheck": true,
+     "continued": true,
+     "after": {
+      "documentSha256": "ee433bbdf9584ecae2c80f81ab98834f2855376c8bb10a8b6ef857d64645828c",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "move",
+        "offset": "18"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "move",
+        "offset": "18"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 0,
+      "redoDepth": 1,
+      "caretInView": true
+     },
+     "events": {
+      "caret": 1,
+      "pointerdown": 1,
+      "viewport-resize": 17
+     }
+    },
+    {
+     "id": "zoom-scroll",
+     "outcome": "note",
+     "note": "Everything checkable was right, but smoothness could not be judged from still screenshots on a heavily loaded Mac, so this is a Note, not a Pass. Pinch in, scroll down and up, and pinch out left the caret in filler line 1 and changed nothing. The last tap put the caret at the end of the last line. Safari went back to normal zoom when the editor was first focused.",
+     "check": {
+      "ok": true,
+      "detail": "Caret in the last line; nothing changed."
+     },
+     "testerAgreesWithCheck": false,
+     "after": {
+      "documentSha256": "ee433bbdf9584ecae2c80f81ab98834f2855376c8bb10a8b6ef857d64645828c",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "bottom",
+        "offset": "39"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "bottom",
+        "offset": "39"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 0,
+      "redoDepth": 0,
+      "caretInView": true,
+      "document": {
+       "format": "breditor/document",
+       "formatVersion": 2,
+       "schema": {
+        "name": "breditor-editor/standard",
+        "version": 6
+       },
+       "schemaFingerprint": "sha256:85abecf89b92a6863e7018543bb2467fae9a5a30bd9e3d5fdc7397b86406e53f",
+       "root": {
+        "kind": "element",
+        "type": "breditor/document",
+        "entityId": null,
+        "properties": {
+         "breditor/document-id": "rc-device-check"
+        },
+        "children": [
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "intro"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Tap in the middle of this sentence to place the caret.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "select"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Long-press the word handles to select it, then drag the handles.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "type"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Type here:",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/image",
+          "entityId": null,
+          "properties": {
+           "breditor/alt-text": "Sample bar chart",
+           "breditor/asset-generation": "seed",
+           "breditor/asset-id": "img-asset",
+           "breditor/block-id": "img",
+           "breditor/decorative": false,
+           "breditor/image-id": "img-image"
+          },
+          "children": [
+           {
+            "kind": "element",
+            "type": "breditor/paragraph",
+            "entityId": null,
+            "properties": {
+             "breditor/block-id": "img-caption"
+            },
+            "children": [
+             {
+              "kind": "text",
+              "text": "Sample chart",
+              "formats": []
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/horizontal-rule",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "rule"
+          },
+          "children": []
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "paste"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Paste after this:",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "toolbar"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Make this word bold with the toolbar.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "move"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Move me below the next paragraph.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "anchor"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Anchor paragraph.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-1"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 1. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-2"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 2. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-3"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 3. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-4"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 4. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-5"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 5. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-6"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 6. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-7"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 7. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-8"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 8. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-9"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 9. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-10"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 10. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-11"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 11. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-12"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 12. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-13"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 13. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "filler-14"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Filler line 14. Scroll past these lines; they make the page taller than the screen.",
+            "formats": []
+           }
+          ]
+         },
+         {
+          "kind": "element",
+          "type": "breditor/paragraph",
+          "entityId": null,
+          "properties": {
+           "breditor/block-id": "bottom"
+          },
+          "children": [
+           {
+            "kind": "text",
+            "text": "Last line. Tap at the end of this line.",
+            "formats": []
+           }
+          ]
+         }
+        ]
+       }
+      }
+     },
+     "events": {
+      "caret": 2,
+      "pointerdown": 11,
+      "viewport-resize": 141
+     }
+    },
+    {
+     "id": "keyboard-cover",
+     "outcome": "pass",
+     "note": "The last line was placed where the keyboard would cover it. When the keyboard opened, the page scrolled the line above it, and the typed word (automatic capital) stayed in view. The block handle stayed beside the last line.",
+     "check": {
+      "ok": true,
+      "detail": "The caret stayed in the visible viewport while typing."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "4a43ddc7e8b1fc180bd3d9580fcfc6c8349106efe133f86246b7dc3c61bbba37",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "bottom",
+        "offset": "47"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "bottom",
+        "offset": "47"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 1,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "beforeinput:insertText": 8,
+      "caret": 9,
+      "keydown": 8,
+      "pointerdown": 1,
+      "viewport-resize": 32
+     }
+    }
+   ]
+  }
+ ]
+}
