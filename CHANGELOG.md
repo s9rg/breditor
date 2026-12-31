@@ -15,6 +15,8 @@ its durable formats and Wasm transport.
   once. This applies to the rich and shared editors.
 - Phones: when the on-screen keyboard opens, or while typing, the caret's line no
   longer stays hidden behind the editor's pinned toolbar.
+- Android: tapping a line low on the screen no longer leaves it hidden under the
+  on-screen keyboard. Chrome could stop scrolling one address bar height short.
 
 ## 1.0.0-rc.2 - 2026-12-28
 

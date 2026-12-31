@@ -306,3 +306,20 @@ test("the caret line comes out from behind the pinned toolbar when the keyboard 
  expect(await page.evaluate(()=>scrollY)).toBeGreaterThanOrEqual(top);
  expect(await page.evaluate(()=>window.errors)).toEqual([]);
 });
+
+test("a tapped line comes out from under the keyboard, and a line opened without a tap stays put",async({page})=>{
+ await mount(page);
+ const line=()=>page.evaluate(()=>{const box=document.querySelector('[data-rich-text="f14"]').getBoundingClientRect(),view=visualViewport;return {top:box.top,left:box.left,below:box.bottom-view.offsetTop-view.height};});
+ const low=async()=>{await page.setViewportSize({width:375,height:812});await page.evaluate(()=>{const box=document.querySelector('[data-rich-text="f14"]').getBoundingClientRect();scrollBy(0,box.top-640);});return line();};
+ const at=await low();expect(at.top).toBeGreaterThan(600);
+ await page.touchscreen.tap(at.left+30,at.top+8);
+ await expect.poll(()=>page.evaluate(()=>window.phone.state().selection?.focus?.block)).toBe("f14");
+ await page.setViewportSize({width:375,height:420});
+ await expect.poll(async()=>(await line()).below).toBeLessThanOrEqual(0);
+ expect(await page.evaluate(()=>document.querySelector('[data-rich-text="f14"]').getBoundingClientRect().top-document.querySelector("main [role=toolbar]").getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(0);
+ // Later, with no new tap (a window resize), the page does not move.
+ await page.waitForTimeout(2100);await low();const top=await page.evaluate(()=>scrollY);
+ await page.setViewportSize({width:375,height:420});await page.waitForTimeout(900);
+ expect(await page.evaluate(()=>scrollY)).toBe(top);
+ expect(await page.evaluate(()=>window.errors)).toEqual([]);
+});
