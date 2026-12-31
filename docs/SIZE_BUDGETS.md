@@ -21,6 +21,12 @@ approval. A V1 candidate must stay within every budget on the named reference
 hardware. A regression past a budget blocks the release candidate unless a
 later approval changes it.
 
+On 2026-12-30 the owner approved separate hosted limits for the three
+four-peer timings (image admission, offline replay and relay restart). The
+original limits were set from Apple M1 Pro measurements and still apply there.
+Hosted runners differ by CPU generation: in ten hosted runs of 2026-12-22 to
+2026-12-30 the slowest samples took 427 ms, 4.20 s and 1.05 s.
+
 At the supported limits themselves (owner decision, 2026-12-23), a run passes
 when the editor works correctly at the limit, refuses one past it with its
 named error, changes nothing on refusal and reopens intact. Timings recorded
@@ -39,9 +45,9 @@ Reference hardware and browsers:
 | Typing, paste and Undo p95 in a paragraph document up to 64 KB, all engines | ≤ 50 ms | ≤ 17 ms (hosted run 46485188421) |
 | Typing and Undo p95 in a 1,024-cell table document, Chromium | ≤ 120 ms | 86 ms hosted, 42–45 ms M1 Pro |
 | Typing and Undo p95 in a 1,024-cell table document, Firefox and WebKit | ≤ 300 ms | 190 / 204 ms hosted; Firefox paste Undo 187 ms on M1 Pro |
-| Local image admission through IndexedDB flush (≤ 10 MiB raster) | ≤ 300 ms | 62–170 ms |
-| Offline replay and exact rendering after reconnect (four-peer raster case) | ≤ 3 s | 0.74–1.69 s |
-| Relay restart through document convergence | ≤ 1 s | 0.19–0.48 s |
+| Local image admission through IndexedDB flush (≤ 10 MiB raster) | ≤ 300 ms desktop, ≤ 500 ms hosted | 62–170 ms M1 Pro; up to 427 ms hosted |
+| Offline replay and exact rendering after reconnect (four-peer raster case) | ≤ 3 s desktop, ≤ 5 s hosted | 0.74–1.69 s M1 Pro; up to 4.20 s hosted |
+| Relay restart through document convergence | ≤ 1 s desktop, ≤ 1.5 s hosted | 0.19–0.48 s M1 Pro; up to 1.05 s hosted |
 | Native relay cold start with the saturated 129-file WAL fixture | ≤ 250 ms | 60.7 ms |
 | 30-minute local session, ordinary multi-paragraph document: peak Wasm linear memory | ≤ 16 MiB | 5.19 MiB |
 | 30-minute local session, ordinary document: peak used JavaScript heap | ≤ 16 MiB | 6.84 MiB |
@@ -665,7 +671,8 @@ total includes reconnect and upload through Ready, document convergence,
 rendered raster dimensions and hash verification, and caption checks. The
 report records each phase from the same clock as its total.
 The release coverage review applies the raster commit, offline replay and relay
-restart budgets to each of those six samples on the reference hardware.
+restart budgets to each of those six samples on the reference hardware, with
+the desktop limits on Apple M1 Pro and the hosted limits on the Linux runner.
 `--require-hosted` requires the approved Linux runner. The functional browser
 matrix retains the full report for review, including samples over budget.
 

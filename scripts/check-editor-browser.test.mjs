@@ -56,27 +56,33 @@ test("release review enforces each timing across all six four-peer measurements"
  const file="shared-structural-network.spec.mjs";
  const batches=revise=>browserProjects.map(project=>({files:[file],projects:[project],report:networkReport(file,project,revise)}));
  const hosted=sample=>({...sample,host:{...sample.host,cpu:"Intel(R) Xeon(R) 6975P-C"},
-  offlineRasterCommitMs:300,offlineReplayMs:3_000,relayRestartMs:1_000});
+  offlineRasterCommitMs:500,offlineReplayMs:5_000,relayRestartMs:1_500});
  validateInstalledEditorNetworkParity(batches(hosted),{requireHosted:true});
  const slow=sample=>{
   const measured=hosted(sample);
-  if(sample.browser==="webkit"&&sample.peerEngines)measured.offlineRasterCommitMs=300.1;
-  if(sample.browser==="chromium"&&!sample.peerEngines)measured.offlineReplayMs=3_001;
-  if(sample.browser==="firefox"&&sample.peerEngines)measured.relayRestartMs=1_001;
+  if(sample.browser==="webkit"&&sample.peerEngines)measured.offlineRasterCommitMs=500.1;
+  if(sample.browser==="chromium"&&!sample.peerEngines)measured.offlineReplayMs=5_001;
+  if(sample.browser==="firefox"&&sample.peerEngines)measured.relayRestartMs=1_501;
   return measured;
  };
  validateInstalledEditorNetworkParity(batches(slow));
  assert.throws(()=>validateInstalledEditorNetworkParity(batches(slow),{requireHosted:true}),error=>{
-  assert.match(error.message,/webkit mixed-engine offlineRasterCommitMs 300\.1 ms exceeds 300 ms/u);
-  assert.match(error.message,/chromium same-engine offlineReplayMs 3001 ms exceeds 3000 ms/u);
-  assert.match(error.message,/firefox mixed-engine relayRestartMs 1001 ms exceeds 1000 ms/u);
+  assert.match(error.message,/webkit mixed-engine offlineRasterCommitMs 500\.1 ms exceeds 500 ms/u);
+  assert.match(error.message,/chromium same-engine offlineReplayMs 5001 ms exceeds 5000 ms/u);
+  assert.match(error.message,/firefox mixed-engine relayRestartMs 1501 ms exceeds 1500 ms/u);
   return true;
  });
  const ordinary=batches(sample=>({...slow(sample),host:sample.host}));
  validateInstalledEditorNetworkParity(ordinary,{checkPerformance:true});
  assert.throws(()=>validateInstalledEditorNetworkParity(ordinary,{requireHosted:true}),/requires a four-vCPU x86-64 Linux EPYC or Xeon runner/u);
- const desktop=batches(sample=>({...slow(sample),platform:"darwin",arch:"arm64",host:{...sample.host,cpu:"Apple M1 Pro"}}));
- assert.throws(()=>validateInstalledEditorNetworkParity(desktop,{checkPerformance:true}),/exceed the approved V1 budgets/u);
+ const onDesktop=timings=>batches(sample=>({...sample,...timings,platform:"darwin",arch:"arm64",host:{...sample.host,cpu:"Apple M1 Pro"}}));
+ const desktop=onDesktop({offlineRasterCommitMs:300,offlineReplayMs:3_000,relayRestartMs:1_000});
+ validateInstalledEditorNetworkParity(desktop,{checkPerformance:true});
+ for(const [metric,value,message] of [
+  ["offlineRasterCommitMs",300.1,/offlineRasterCommitMs 300\.1 ms exceeds 300 ms/u],
+  ["offlineReplayMs",3_001,/offlineReplayMs 3001 ms exceeds 3000 ms/u],
+  ["relayRestartMs",1_001,/relayRestartMs 1001 ms exceeds 1000 ms/u],
+ ])assert.throws(()=>validateInstalledEditorNetworkParity(onDesktop({[metric]:value}),{checkPerformance:true}),message);
  assert.throws(()=>validateInstalledEditorNetworkParity(desktop,{requireHosted:true}),/requires a four-vCPU x86-64 Linux EPYC or Xeon runner/u);
 });
 
@@ -219,7 +225,7 @@ test("retained installed browser coverage requires the planned batches and exact
   assert.throws(()=>reviewFocused(focusedEvidence,focusedArchives.slice(1)),/Missing retained installed editor browser evidence/);
   assert.throws(()=>review({...focusedEvidence,installationSha256:retainedInstall.sha256},retainedInstall,retainedArchives),/Expected values to be strictly equal/);
   assert.throws(()=>reviewFocused({...focusedEvidence,batches}),/batches differ from the candidate/);
-  assert.throws(()=>reviewFocused({...focusedEvidence,batches:focusedBatches(sample=>({...sample,offlineReplayMs:3_001}))}),/offlineReplayMs 3001 ms exceeds 3000 ms/);
+  assert.throws(()=>reviewFocused({...focusedEvidence,batches:focusedBatches(sample=>({...sample,offlineReplayMs:5_001}))}),/offlineReplayMs 5001 ms exceeds 5000 ms/);
  }finally{rmSync(fixture,{recursive:true,force:true});}
 });
 test("the installed consumer and Playwright use the same configurable loopback port",async()=>{

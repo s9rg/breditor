@@ -24,7 +24,11 @@ export const installedEditorFourPeer=Object.freeze({
 });
 const projects=Object.freeze(["chromium","firefox","webkit"]);
 const network="shared-structural-network.spec.mjs";
-const fourPeerBudgetsMs=Object.freeze({offlineRasterCommitMs:300,offlineReplayMs:3_000,relayRestartMs:1_000});
+// Hosted runners vary by CPU generation, so they have their own limits (owner decision 2026-12-30).
+const fourPeerBudgetsMs=Object.freeze({
+ desktop:Object.freeze({offlineRasterCommitMs:300,offlineReplayMs:3_000,relayRestartMs:1_000}),
+ hosted:Object.freeze({offlineRasterCommitMs:500,offlineReplayMs:5_000,relayRestartMs:1_500}),
+});
 const standaloneSpecs=new Set([
  "atom-edit.spec.mjs","code-exit.spec.mjs","flow-navigation.spec.mjs","general-range.spec.mjs",
  "selection-formatting.spec.mjs","shared-crash-profiles.spec.mjs","shared-lifecycle.spec.mjs",
@@ -105,9 +109,10 @@ function fourPeerMeasurement(batch,title){
 function verifyFourPeerBudgets(samples,{requireHosted}){
  const missed=[];
  for(const sample of samples){
-  if(!performanceReference(sample,{requireHosted}))continue;
+  const reference=performanceReference(sample,{requireHosted});
+  if(!reference)continue;
   const mode=sample.peerEngines?"mixed-engine":"same-engine";
-  for(const [metric,limit] of Object.entries(fourPeerBudgetsMs)){
+  for(const [metric,limit] of Object.entries(fourPeerBudgetsMs[reference])){
    if(sample[metric]>limit)missed.push(`${sample.browser} ${mode} ${metric} ${sample[metric]} ms exceeds ${limit} ms`);
   }
  }
