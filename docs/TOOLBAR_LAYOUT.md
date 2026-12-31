@@ -216,6 +216,9 @@ editor.toolbarLayoutState(); // {open, overflow, groups, compact}
 - **On-screen keyboard.** The compact toolbar is `position: sticky` and follows
   `visualViewport.offsetTop`. Open popups are capped to the visible viewport
   height (`visualViewport`) and scroll inside it.
+  For a second after the keyboard opens, and after each typed change, a caret
+  line that ends up behind the pinned toolbar is scrolled out below it. A caret
+  the reader has scrolled out of view does not pull the page back.
 
 Covered by jsdom contracts for local and shared coordinators
 (`packages/breditor-editor/tests/toolbar_compact_contract.test.ts`, including

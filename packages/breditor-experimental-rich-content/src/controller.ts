@@ -67,7 +67,8 @@ import {attachRichExternalToolbar,checkRichToolbarContainer,richExternalToolbarS
 import type {RichDocumentSourceHost} from "./source_view_types.js";
 import type {FormatLiteral} from "./commands.js";
 import {admitStandardInlineClipboard,applyStandardInlineValuePolicyToCommand,standardInlineCarriedValues,standardInlineValueCommandMaxDepth,type StandardInlineValueCarried,type StandardInlineValueSelection,createStandardInlineValuePolicyV1,standardInlineValueKey,type StandardInlineValueNotice,type StandardInlineValuePolicyV1} from "./standard_inline_value_policy.js";
-import {revealCaretAfterInput} from "./fullscreen_scroll.js";
+import {revealCaretAfterInput,revealCaretAfterKeyboard} from "./fullscreen_scroll.js";
+import {mountRichPick} from "./touch_pick.js";
 import {inWhiteboardEditor,WhiteboardEditors,whiteboardEditorStyles} from "./whiteboard_editors.js";
 
 export interface RichEditorOptions<P extends RichSelectionPolicy="original"> extends RenderOptions {
@@ -264,13 +265,14 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.#render();this.#refreshControls();this.#layout?.arrange();
   if(this.#placeholder){this.#placeholder.update(placeholder!.empty&&this.#model.view.readOnly!==true);this.#writingEvents.subscribe(()=>this.#refreshPlaceholder());}
   if(this.#model.view.readOnly===true)this.status.textContent=ui.text("richStatusReadOnly",{revision:this.#model.view.revision});
-  this.surface.addEventListener("beforeinput",event=>{this.#input(event as InputEvent);if(!this.#composition&&!(event as InputEvent).isComposing)revealCaretAfterInput(this.surface);},{signal:this.#abort.signal});
+  this.surface.addEventListener("beforeinput",event=>{this.#input(event as InputEvent);if(!this.#composition&&!(event as InputEvent).isComposing)revealCaretAfterInput(this.surface,this.toolbar);},{signal:this.#abort.signal});
   this.surface.addEventListener("input",()=>{if(!this.#composition)this.#reconcile();},{signal:this.#abort.signal});
   // V6 contents block: Enter on a selected block reaches its entries; arrows, Enter and Escape work inside them.
   this.surface.addEventListener("keydown",event=>{const s=this.#model.view.selection;if(contentsKey(this.surface,event,s?.kind==="node"?s.block:undefined))event.stopImmediatePropagation();},{capture:true,signal:this.#abort.signal});
   this.surface.addEventListener("keydown",event=>this.#key(event),{signal:this.#abort.signal});
   if(this.#markdownPaste.enabled){this.surface.addEventListener("keyup",event=>this.#markdownPaste.keyup(event),{signal:this.#abort.signal});this.surface.addEventListener("blur",()=>this.#markdownPaste.blur(),{signal:this.#abort.signal});}
-  this.surface.addEventListener("pointerdown",event=>this.#pick(event),{signal:this.#abort.signal});
+  mountRichPick(this.surface,event=>this.#pick(event),this.#abort.signal);
+  revealCaretAfterKeyboard(this.surface,this.toolbar,()=>!this.#disposed&&!this.#busy&&!this.#composition,this.#abort.signal);
   this.surface.addEventListener("click",event=>{
    if(event.detail===0&&(event.target as Element).closest("button[data-select-cell],button[data-select-node]"))this.#pick(event);
   },{signal:this.#abort.signal});
