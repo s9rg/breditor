@@ -1,6 +1,6 @@
 {
   "name": "@breditor/browser",
-  "version": "1.0.0-rc.2",
+  "version": "1.0.0-rc.3",
   "description": "Framework-neutral browser runtime for the Breditor rich-text editor",
   "keywords": [
     "rich-text-editor",
@@ -50,7 +50,7 @@
     "parse5": "8.1.1"
   },
   "peerDependencies": {
-    "@breditor/wasm": "1.0.0-rc.2"
+    "@breditor/wasm": "1.0.0-rc.3"
   },
   "peerDependenciesMeta": {
     "@breditor/wasm": {

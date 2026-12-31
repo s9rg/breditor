@@ -1,6 +1,6 @@
 {
   "name": "@breditor/wasm",
-  "version": "1.0.0-rc.2",
+  "version": "1.0.0-rc.3",
   "description": "Generated WebAssembly engine package for the Breditor rich-text editor",
   "keywords": [
     "rich-text-editor",

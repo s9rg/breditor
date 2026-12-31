@@ -6,6 +6,15 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+## 1.0.0-rc.3 - 2026-12-31
+
+The third V1 release candidate, attached to a GitHub pre-release like
+1.0.0-rc.2 and not published to npm. Every package, crate and version constant
+reports `1.0.0-rc.3`. The 1.0.0-rc.2 known limits still apply. One more, also
+present in 1.0.0-rc.2: on an iPhone, if the opening keyboard moves the page
+during a long press, the selection can grow and tapping other text may not clear
+it.
+
 - Server: the documented `BreditorRelayWorkerFailuresRising` alert rule now
   evaluates when raster and mirror workers are both enabled. Copy the new rule
   from docs/PRIVATE_RELAY_DEPLOYMENT.md if you use the old one.

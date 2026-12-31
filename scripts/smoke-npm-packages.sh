@@ -84,9 +84,9 @@ printf 'smoke-npm-packages: packing explicitly verified artifacts with lifecycle
     --pack-destination "${tarball_directory}" >/dev/null
 )
 
-readonly browser_tarball="${tarball_directory}/breditor-browser-1.0.0-rc.2.tgz"
-readonly reference_tarball="${tarball_directory}/breditor-reference-highlight-1.0.0-rc.2.tgz"
-readonly wasm_tarball="${tarball_directory}/breditor-wasm-1.0.0-rc.2.tgz"
+readonly browser_tarball="${tarball_directory}/breditor-browser-1.0.0-rc.3.tgz"
+readonly reference_tarball="${tarball_directory}/breditor-reference-highlight-1.0.0-rc.3.tgz"
+readonly wasm_tarball="${tarball_directory}/breditor-wasm-1.0.0-rc.3.tgz"
 [[ -f "${browser_tarball}" ]] || fail "missing @breditor/browser tarball"
 [[ -f "${reference_tarball}" ]] || fail "missing @breditor/reference-highlight tarball"
 [[ -f "${wasm_tarball}" ]] || fail "missing @breditor/wasm tarball"
