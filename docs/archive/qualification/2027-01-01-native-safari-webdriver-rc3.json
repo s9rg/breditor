@@ -1,0 +1,483 @@
+{
+  "format": "breditor/native-safari-webdriver-qualification",
+  "formatVersion": 1,
+  "scope": "Native Safari check of the published v1.0.0-rc.3 source tree, from its clean source and retained installed archives.",
+  "source": {
+    "commit": "7f1c2a2997ef52e7bc01fa6c76d08b98a20b7e22",
+    "dirty": false,
+    "sha256": "575852b059e7a0c91f19e1d9ecdc4f03d008537075c72418e0a6a5141991e2e9",
+    "files": 11167,
+    "bytes": 107555624
+  },
+  "archives": [
+    {
+      "name": "@breditor/browser",
+      "version": "1.0.0-rc.3",
+      "filename": "breditor-browser-1.0.0-rc.3.tgz",
+      "bytes": 273173,
+      "sha256": "e7d0d8475066b67c453cc81ec7d6d687a0ef92c271d91f59ef846b66f025b1c1",
+      "integrity": "sha512-kOuh973AjtEu1l0Lja6YfWPkEBiwwZ0lVlNKwVm45T7hci8XWpfxwHjaUi95M8LFXTVxcdrzML23mnDbnMtUBw=="
+    },
+    {
+      "name": "@breditor/experimental-rich-content",
+      "version": "1.0.0-rc.3",
+      "filename": "breditor-experimental-rich-content-1.0.0-rc.3.tgz",
+      "bytes": 3346303,
+      "sha256": "b107cebe6edcad7171b9149627246aa02a2ddab70e555baac3735434198cbd6f",
+      "integrity": "sha512-KszqWi5e4l6tfhQljqqq5TRmXbawwjsBoaRu78W68r0Z8Na4TJbvQR0ky7+WVqknylmI8YqS9DrLQDmMcNSvnQ=="
+    },
+    {
+      "name": "@breditor/collaboration",
+      "version": "1.0.0-rc.3",
+      "filename": "breditor-collaboration-1.0.0-rc.3.tgz",
+      "bytes": 6424129,
+      "sha256": "9a394c2bff607d4e51464fa33ab5f0e9177416d72e7ecfd608b40c4b32060530",
+      "integrity": "sha512-NPqMnikivIwEV7bumRFK2DnqzUSIGS41MkK6xHSpEi4KQmwAV2L6aDl/Y6GBNdC+xDIY684kwTx+YfkBZRnFZw=="
+    },
+    {
+      "name": "@breditor/editor",
+      "version": "1.0.0-rc.3",
+      "filename": "breditor-editor-1.0.0-rc.3.tgz",
+      "bytes": 295929,
+      "sha256": "f6e0f6b49a2782213894793d899ab17dad26f8d4801307d20294d9b037a2279d",
+      "integrity": "sha512-SD1rSQV+gKfK4MylKxnyXTruAPK775UdthwfMQCEVRk82Zfi858kQ+fmGxbKI4NVR7df3uNgd7eFNer9U6jFYw=="
+    }
+  ],
+  "installedReceiptSha256": "9d80ea6fa865e79472dc2b1f59d80d397ad373a701380676e70ef66136e3d71c",
+  "bundleSha256": "49cc5b5b801f1f6c52a99c04097fdd2adbae5efd1759993d57cf61530d789457",
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "macOS": "26.6.2",
+    "build": "25G83"
+  },
+  "testInputs": {
+    "index.html": "f1558cbe4c48ca19fffc8adc26494cdced5bf88311a0602d15e0bbd87df32c1d",
+    "run.mjs": "9fcfc4702d28d5b3fd4a862ddc3360377b0a57267b72f54eb9ef5e7470f2ccd0",
+    "clipboard.mjs": "ebe71a73ef2c6e9c8c071667aed2ff20b0d8d4737f593df422b1d758a712bd34",
+    "autosave.mjs": "266fd52e3c3ed49a663567444c50b977e1e5804bd852a3cb9b15fab903dd0a18",
+    "scripts/qualify-native-safari.mjs": "a10ccc26093be76ac5c34f14227b239e2fb7ca577eb45786882812bd64d10f0e",
+    "scripts/qualify-native-safari-webdriver.mjs": "35049e4a0887bde4088d8c48b749a3e52ad060fdb84a7f5571eb412e875e004d",
+    "scripts/safari-webdriver.mjs": "b05411a98a7c173b528303626f4929d3da618cc7a9872d3a61989cad3857ad44",
+    "experiments/editor-browser/serve.mjs": "0c653f25cf46acbe1f331d382cb71f96d3a51f89dbcaf1cbf63e3b02142b2f40"
+  },
+  "automation": {
+    "driver": "safaridriver",
+    "protocol": "W3C WebDriver HTTP",
+    "driverVersion": {
+      "safari": "26.6.2",
+      "build": "21624.5.1.11.3"
+    },
+    "runner": {
+      "commit": "7f1c2a2997ef52e7bc01fa6c76d08b98a20b7e22",
+      "dirty": false
+    },
+    "sessions": [
+      {
+        "round": 1,
+        "browserName": "Safari",
+        "browserVersion": "26.6.2",
+        "platformVersion": "26.6.2",
+        "tabs": 3,
+        "trials": [
+          {
+            "kind": "clipboard",
+            "trial": 1,
+            "durationMs": 1442
+          },
+          {
+            "kind": "autosave",
+            "trial": 1,
+            "durationMs": 1156
+          }
+        ],
+        "deleted": true,
+        "durationMs": 3443
+      },
+      {
+        "round": 2,
+        "browserName": "Safari",
+        "browserVersion": "26.6.2",
+        "platformVersion": "26.6.2",
+        "tabs": 3,
+        "trials": [
+          {
+            "kind": "clipboard",
+            "trial": 2,
+            "durationMs": 1285
+          },
+          {
+            "kind": "autosave",
+            "trial": 2,
+            "durationMs": 1168
+          }
+        ],
+        "deleted": true,
+        "durationMs": 3166
+      },
+      {
+        "round": 3,
+        "browserName": "Safari",
+        "browserVersion": "26.6.2",
+        "platformVersion": "26.6.2",
+        "tabs": 3,
+        "trials": [
+          {
+            "kind": "clipboard",
+            "trial": 3,
+            "durationMs": 1239
+          },
+          {
+            "kind": "autosave",
+            "trial": 3,
+            "durationMs": 1109
+          }
+        ],
+        "deleted": true,
+        "durationMs": 3289
+      },
+      {
+        "round": 4,
+        "browserName": "Safari",
+        "browserVersion": "26.6.2",
+        "platformVersion": "26.6.2",
+        "tabs": 3,
+        "trials": [
+          {
+            "kind": "clipboard",
+            "trial": 4,
+            "durationMs": 1244
+          },
+          {
+            "kind": "autosave",
+            "trial": 4,
+            "durationMs": 1170
+          }
+        ],
+        "deleted": true,
+        "durationMs": 3343
+      },
+      {
+        "round": 5,
+        "browserName": "Safari",
+        "browserVersion": "26.6.2",
+        "platformVersion": "26.6.2",
+        "tabs": 3,
+        "trials": [
+          {
+            "kind": "clipboard",
+            "trial": 5,
+            "durationMs": 1211
+          },
+          {
+            "kind": "autosave",
+            "trial": 5,
+            "durationMs": 1166
+          }
+        ],
+        "deleted": true,
+        "durationMs": 3305
+      }
+    ],
+    "clickRetries": 0,
+    "windowReactivations": 0,
+    "generalPasteboard": {
+      "heldCutTextAfterEachClipboardTrial": true,
+      "clipboardTrials": 5,
+      "restoredAfterRun": "plain text only; other pasteboard types present before the run are not restored"
+    },
+    "automatedSteps": [
+      "Trusted clicks on every fixture control (WebDriver Element Click)",
+      "Native Command-C, Command-V and Command-X through Safari's responder chain and the macOS general pasteboard",
+      "Native Command-V of the cut text into a separate verification field",
+      "Save, reload and exact checkpoint, document and history comparison",
+      "Native Command-Z and Command-Shift-Z Undo/Redo after reload",
+      "Trusted native typing of x into the autosave draft",
+      "Autosave commit, writer exclusion in a competing tab opened by the writer, writer tab close and draft takeover",
+      "Exact reopen, Undo/Redo and second reload of the taken-over draft",
+      "Repeated rounds, each in a new WebDriver session with its own tabs and fresh loopback origins"
+    ],
+    "manualSteps": [
+      "Safari's \"Allow remote automation\" setting is enabled by the owner; the driver never changes it",
+      "Cross-tab handoff with persistent website data in a person's own standard Safari window; each automation session starts with a fresh website data store that does not outlive it",
+      "Clipboard exchange with other applications (Safari's own Copy and Paste on the general pasteboard is automated)",
+      "Script-initiated clipboard reads that show Safari's Paste permission callout; the fixtures do not use them",
+      "Mouse or trackpad selection, drag and context-menu Copy, Cut and Paste",
+      "The RC-build run on the frozen pre-tag commit"
+    ]
+  },
+  "startedAt": "2027-01-02T02:54:02.523Z",
+  "finishedAt": "2027-01-02T02:54:19.429Z",
+  "trials": [
+    {
+      "round": 1,
+      "kind": "clipboard",
+      "trial": 1,
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+      "wasmPath": "/assets/breditor_wasm_bg-D-0GDZcD.wasm",
+      "wasmSha256": "9f0cae432ea805baae8fe04b605ded064edc936e47930c89da8647145a0ae3c9",
+      "checkpointSha256": "898b5125bda2829aa5e7c9ae61de525c90a7a03b022c68a185f32c0843b5842f",
+      "pageErrors": [],
+      "clipboardEvents": [
+        {
+          "type": "copy",
+          "trusted": true
+        },
+        {
+          "type": "paste",
+          "trusted": true
+        },
+        {
+          "type": "cut",
+          "trusted": true
+        }
+      ],
+      "cutClipboardVerified": true,
+      "history": [
+        "undo",
+        "undo",
+        "redo",
+        "redo"
+      ],
+      "exactReload": true,
+      "exactUndoRedo": true
+    },
+    {
+      "round": 1,
+      "kind": "autosave",
+      "trial": 1,
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+      "wasmPath": "/assets/breditor_wasm_bg-D-0GDZcD.wasm",
+      "wasmSha256": "9f0cae432ea805baae8fe04b605ded064edc936e47930c89da8647145a0ae3c9",
+      "checkpointSha256": "f125af1825e361079b5234a7c22c58bf43a0bf22c1d81c27e1a5f2cb31250de1",
+      "pageErrors": [],
+      "excludedConcurrentWriter": true,
+      "writerTabClosed": true,
+      "trustedTyping": true,
+      "history": [
+        "undo",
+        "redo"
+      ],
+      "exactReopen": true,
+      "exactSecondReload": true,
+      "exactUndoRedo": true,
+      "redoneCheckpointSha256": "a126df042a0e72ab95c7e6fa5e45b94d92ddeb0c7507b4bbf69670c200b4dd15"
+    },
+    {
+      "round": 2,
+      "kind": "clipboard",
+      "trial": 2,
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+      "wasmPath": "/assets/breditor_wasm_bg-D-0GDZcD.wasm",
+      "wasmSha256": "9f0cae432ea805baae8fe04b605ded064edc936e47930c89da8647145a0ae3c9",
+      "checkpointSha256": "898b5125bda2829aa5e7c9ae61de525c90a7a03b022c68a185f32c0843b5842f",
+      "pageErrors": [],
+      "clipboardEvents": [
+        {
+          "type": "copy",
+          "trusted": true
+        },
+        {
+          "type": "paste",
+          "trusted": true
+        },
+        {
+          "type": "cut",
+          "trusted": true
+        }
+      ],
+      "cutClipboardVerified": true,
+      "history": [
+        "undo",
+        "undo",
+        "redo",
+        "redo"
+      ],
+      "exactReload": true,
+      "exactUndoRedo": true
+    },
+    {
+      "round": 2,
+      "kind": "autosave",
+      "trial": 2,
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+      "wasmPath": "/assets/breditor_wasm_bg-D-0GDZcD.wasm",
+      "wasmSha256": "9f0cae432ea805baae8fe04b605ded064edc936e47930c89da8647145a0ae3c9",
+      "checkpointSha256": "f125af1825e361079b5234a7c22c58bf43a0bf22c1d81c27e1a5f2cb31250de1",
+      "pageErrors": [],
+      "excludedConcurrentWriter": true,
+      "writerTabClosed": true,
+      "trustedTyping": true,
+      "history": [
+        "undo",
+        "redo"
+      ],
+      "exactReopen": true,
+      "exactSecondReload": true,
+      "exactUndoRedo": true,
+      "redoneCheckpointSha256": "a126df042a0e72ab95c7e6fa5e45b94d92ddeb0c7507b4bbf69670c200b4dd15"
+    },
+    {
+      "round": 3,
+      "kind": "clipboard",
+      "trial": 3,
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+      "wasmPath": "/assets/breditor_wasm_bg-D-0GDZcD.wasm",
+      "wasmSha256": "9f0cae432ea805baae8fe04b605ded064edc936e47930c89da8647145a0ae3c9",
+      "checkpointSha256": "898b5125bda2829aa5e7c9ae61de525c90a7a03b022c68a185f32c0843b5842f",
+      "pageErrors": [],
+      "clipboardEvents": [
+        {
+          "type": "copy",
+          "trusted": true
+        },
+        {
+          "type": "paste",
+          "trusted": true
+        },
+        {
+          "type": "cut",
+          "trusted": true
+        }
+      ],
+      "cutClipboardVerified": true,
+      "history": [
+        "undo",
+        "undo",
+        "redo",
+        "redo"
+      ],
+      "exactReload": true,
+      "exactUndoRedo": true
+    },
+    {
+      "round": 3,
+      "kind": "autosave",
+      "trial": 3,
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+      "wasmPath": "/assets/breditor_wasm_bg-D-0GDZcD.wasm",
+      "wasmSha256": "9f0cae432ea805baae8fe04b605ded064edc936e47930c89da8647145a0ae3c9",
+      "checkpointSha256": "f125af1825e361079b5234a7c22c58bf43a0bf22c1d81c27e1a5f2cb31250de1",
+      "pageErrors": [],
+      "excludedConcurrentWriter": true,
+      "writerTabClosed": true,
+      "trustedTyping": true,
+      "history": [
+        "undo",
+        "redo"
+      ],
+      "exactReopen": true,
+      "exactSecondReload": true,
+      "exactUndoRedo": true,
+      "redoneCheckpointSha256": "a126df042a0e72ab95c7e6fa5e45b94d92ddeb0c7507b4bbf69670c200b4dd15"
+    },
+    {
+      "round": 4,
+      "kind": "clipboard",
+      "trial": 4,
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+      "wasmPath": "/assets/breditor_wasm_bg-D-0GDZcD.wasm",
+      "wasmSha256": "9f0cae432ea805baae8fe04b605ded064edc936e47930c89da8647145a0ae3c9",
+      "checkpointSha256": "898b5125bda2829aa5e7c9ae61de525c90a7a03b022c68a185f32c0843b5842f",
+      "pageErrors": [],
+      "clipboardEvents": [
+        {
+          "type": "copy",
+          "trusted": true
+        },
+        {
+          "type": "paste",
+          "trusted": true
+        },
+        {
+          "type": "cut",
+          "trusted": true
+        }
+      ],
+      "cutClipboardVerified": true,
+      "history": [
+        "undo",
+        "undo",
+        "redo",
+        "redo"
+      ],
+      "exactReload": true,
+      "exactUndoRedo": true
+    },
+    {
+      "round": 4,
+      "kind": "autosave",
+      "trial": 4,
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+      "wasmPath": "/assets/breditor_wasm_bg-D-0GDZcD.wasm",
+      "wasmSha256": "9f0cae432ea805baae8fe04b605ded064edc936e47930c89da8647145a0ae3c9",
+      "checkpointSha256": "f125af1825e361079b5234a7c22c58bf43a0bf22c1d81c27e1a5f2cb31250de1",
+      "pageErrors": [],
+      "excludedConcurrentWriter": true,
+      "writerTabClosed": true,
+      "trustedTyping": true,
+      "history": [
+        "undo",
+        "redo"
+      ],
+      "exactReopen": true,
+      "exactSecondReload": true,
+      "exactUndoRedo": true,
+      "redoneCheckpointSha256": "a126df042a0e72ab95c7e6fa5e45b94d92ddeb0c7507b4bbf69670c200b4dd15"
+    },
+    {
+      "round": 5,
+      "kind": "clipboard",
+      "trial": 5,
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+      "wasmPath": "/assets/breditor_wasm_bg-D-0GDZcD.wasm",
+      "wasmSha256": "9f0cae432ea805baae8fe04b605ded064edc936e47930c89da8647145a0ae3c9",
+      "checkpointSha256": "898b5125bda2829aa5e7c9ae61de525c90a7a03b022c68a185f32c0843b5842f",
+      "pageErrors": [],
+      "clipboardEvents": [
+        {
+          "type": "copy",
+          "trusted": true
+        },
+        {
+          "type": "paste",
+          "trusted": true
+        },
+        {
+          "type": "cut",
+          "trusted": true
+        }
+      ],
+      "cutClipboardVerified": true,
+      "history": [
+        "undo",
+        "undo",
+        "redo",
+        "redo"
+      ],
+      "exactReload": true,
+      "exactUndoRedo": true
+    },
+    {
+      "round": 5,
+      "kind": "autosave",
+      "trial": 5,
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+      "wasmPath": "/assets/breditor_wasm_bg-D-0GDZcD.wasm",
+      "wasmSha256": "9f0cae432ea805baae8fe04b605ded064edc936e47930c89da8647145a0ae3c9",
+      "checkpointSha256": "f125af1825e361079b5234a7c22c58bf43a0bf22c1d81c27e1a5f2cb31250de1",
+      "pageErrors": [],
+      "excludedConcurrentWriter": true,
+      "writerTabClosed": true,
+      "trustedTyping": true,
+      "history": [
+        "undo",
+        "redo"
+      ],
+      "exactReopen": true,
+      "exactSecondReload": true,
+      "exactUndoRedo": true,
+      "redoneCheckpointSha256": "a126df042a0e72ab95c7e6fa5e45b94d92ddeb0c7507b4bbf69670c200b4dd15"
+    }
+  ]
+}

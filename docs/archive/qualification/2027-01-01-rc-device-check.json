@@ -1,0 +1,1015 @@
+{
+ "format": "breditor/rc-device-check-record",
+ "formatVersion": 1,
+ "date": "2027-01-01",
+ "scope": "Release-candidate checks on real devices: docs/RC_DEVICE_CHECKLIST.md, the real-device touch and OS input items in docs/V1_RELEASE_PLAN.md (the iOS Simulator stands in for an iPhone or iPad under the owner decision of 2026-12-24, and an agent may run it). Each run's device label says what ran it; the tester's outcome is the result. Editor checks were recomputed from the recorded editor state by experiments/rc-device-check/steps.mjs.",
+ "build": {
+  "commit": "7f1c2a2997ef52e7bc01fa6c76d08b98a20b7e22",
+  "commits": [
+   "7f1c2a2997ef52e7bc01fa6c76d08b98a20b7e22"
+  ],
+  "bundleSha256": "165401c0b19696154248dbad5bbd7ad732b23543930429afe8a9d47c5c753504",
+  "clean": true
+ },
+ "verdict": "passed",
+ "checklist": [
+  {
+   "id": "touch-block-drag-ios",
+   "title": "Long-press block drag on a physical iOS device",
+   "profile": "ios",
+   "steps": [
+    "block-drag",
+    "block-drag-undo"
+   ],
+   "status": "passed",
+   "passedBy": [
+    "iPhone 17 Simulator, iOS 26.5, Safari: owner decision 2026-12-24 (Simulator as proof)"
+   ]
+  },
+  {
+   "id": "touch-block-drag-android",
+   "title": "Long-press block drag on a physical Android device",
+   "profile": "android",
+   "steps": [
+    "block-drag",
+    "block-drag-undo"
+   ],
+   "status": "passed",
+   "passedBy": [
+    "Android Emulator arm64, Android 16, Chrome 133, Gboard 15.1: owner decision 2026-12-26 (emulator as proof)"
+   ]
+  },
+  {
+   "id": "os-input-macos-dictation",
+   "title": "macOS dictation replaces a selected image and types at a gap",
+   "profile": "macos",
+   "steps": [
+    "image-replace",
+    "image-undo",
+    "gap-typing"
+   ],
+   "status": "waived",
+   "waiver": "Owner decision 2026-12-27: waived for V1. V1 relies on the automated insertText and insertReplacementText tests in Chromium, Firefox and WebKit; macOS dictation on real hardware is unverified."
+  },
+  {
+   "id": "os-input-ios-keyboard",
+   "title": "iOS soft keyboard replaces a selected image and types at a gap",
+   "profile": "ios",
+   "steps": [
+    "image-replace",
+    "image-undo",
+    "gap-typing"
+   ],
+   "status": "passed",
+   "passedBy": [
+    "iPhone 17 Simulator, iOS 26.5, Safari: owner decision 2026-12-24 (Simulator as proof)"
+   ]
+  },
+  {
+   "id": "os-input-android-keyboard",
+   "title": "Android soft keyboard replaces a selected image and types at a gap",
+   "profile": "android",
+   "steps": [
+    "image-replace",
+    "image-undo",
+    "gap-typing"
+   ],
+   "status": "passed",
+   "passedBy": [
+    "Android Emulator arm64, Android 16, Chrome 133, Gboard 15.1: owner decision 2026-12-26 (emulator as proof)"
+   ]
+  },
+  {
+   "id": "os-input-windows-ime",
+   "title": "Windows IME (Japanese or Chinese) replaces a selected image and types at a gap",
+   "profile": "windows",
+   "steps": [
+    "image-replace",
+    "image-undo",
+    "gap-typing"
+   ],
+   "status": "waived",
+   "waiver": "Owner decision 2026-12-23: waived for V1. V1 relies on the automated composition-event tests in Chromium, Firefox and WebKit; Windows IME composition on real hardware is unverified."
+  }
+ ],
+ "issues": [],
+ "devices": [
+  {
+   "profile": "android",
+   "label": "Android Emulator arm64, Android 16, Chrome 133, Gboard 15.1: owner decision 2026-12-26 (emulator as proof)",
+   "tester": "Claude Code agent",
+   "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Mobile Safari/537.36",
+   "toolbar": "compact",
+   "isSecureContext": true,
+   "viewport": {
+    "innerWidth": 412,
+    "innerHeight": 811,
+    "visualWidth": 412.19049072265625,
+    "visualHeight": 811.047607421875,
+    "scale": 1
+   },
+   "build": {
+    "builtCommit": "7f1c2a2997ef52e7bc01fa6c76d08b98a20b7e22",
+    "builtDirty": false,
+    "bundleSha256": "165401c0b19696154248dbad5bbd7ad732b23543930429afe8a9d47c5c753504"
+   },
+   "startedAt": "2027-01-02T03:29:19.790Z",
+   "finishedAt": "2027-01-02T03:50:57.682Z",
+   "source": "target/rc-device-check/results/2027-01-02T03-51-09-753Z-android-8d75f9.json",
+   "pageErrors": [],
+   "counts": {
+    "pass": 11,
+    "fail": 0,
+    "note": 0,
+    "skip": 6,
+    "missing": 0
+   },
+   "steps": [
+    {
+     "id": "tap-caret",
+     "outcome": "pass",
+     "note": "7 taps, keyboard closed first: middle twice, 4 lines low on the screen, 1 line just under the toolbar. All 7 carets clear of toolbar and keyboard. Scrolling away 3 times with the keyboard open was not pulled back. Step restarted after the extra taps.",
+     "check": {
+      "ok": true,
+      "detail": "Caret at offset 14 of the first paragraph."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "ee433bbdf9584ecae2c80f81ab98834f2855376c8bb10a8b6ef857d64645828c",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "intro",
+        "offset": "14"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "intro",
+        "offset": "14"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 0,
+      "redoDepth": 0,
+      "caretInView": false
+     },
+     "events": {
+      "caret": 1,
+      "pointerdown": 1,
+      "viewport-resize": 2
+     }
+    },
+    {
+     "id": "long-press-handles",
+     "outcome": "pass",
+     "note": "First try. Scrolled the word to mid-screen first. Word selected with two handles and the system menu; end handle dragged into the next paragraph.",
+     "check": {
+      "ok": true,
+      "detail": "Range from select:20 to type:6."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "ee433bbdf9584ecae2c80f81ab98834f2855376c8bb10a8b6ef857d64645828c",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "select",
+        "offset": "20"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "type",
+        "offset": "6"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 0,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "caret": 8,
+      "contextmenu": 2,
+      "pointerdown": 1,
+      "viewport-resize": 39
+     }
+    },
+    {
+     "id": "typing-autocorrect",
+     "outcome": "pass",
+     "note": "First try. Both words corrected on space, suggestion and inserted once, caret at the end.",
+     "check": {
+      "ok": true,
+      "detail": "Typed \" I like the new editor and \"."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "beca0b48655cd0c3264ac24b86e4e73d296dc7b5391d6b212d9e98bc2bd5ccf3",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "type",
+        "offset": "37"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "type",
+        "offset": "37"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 10,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "beforeinput:deleteContentBackward": 3,
+      "beforeinput:insertText": 23,
+      "caret": 33,
+      "input:deleteContentBackward": 3,
+      "keydown": 26,
+      "pointerdown": 1,
+      "viewport-resize": 10
+     }
+    },
+    {
+     "id": "dictation",
+     "outcome": "skip",
+     "note": "Not repeated on rc.3; see the rc.2 result of 2026-12-30",
+     "events": {
+      "viewport-resize": 2
+     }
+    },
+    {
+     "id": "ime-japanese",
+     "outcome": "skip",
+     "note": "Not repeated on rc.3; see the rc.2 result of 2026-12-30",
+     "events": {
+      "viewport-resize": 2
+     }
+    },
+    {
+     "id": "ime-chinese",
+     "outcome": "skip",
+     "note": "Not repeated on rc.3; see the rc.2 result of 2026-12-30",
+     "events": {
+      "viewport-resize": 2
+     }
+    },
+    {
+     "id": "ime-korean",
+     "outcome": "skip",
+     "note": "Not repeated on rc.3; see the rc.2 result of 2026-12-30",
+     "events": {
+      "viewport-resize": 2
+     }
+    },
+    {
+     "id": "image-replace",
+     "outcome": "pass",
+     "note": "First try, one tap selected the image, no helper.",
+     "check": {
+      "ok": true,
+      "detail": "Image replaced by \"photo\"."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "d1017b1a2504540a140b8817cbd4af4d446a38e0eede26ede9a149e5cabbed14",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "br:c4dbb8d0-8813-4d7b-934c-27be74c12633:p:0",
+        "offset": "5"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "br:c4dbb8d0-8813-4d7b-934c-27be74c12633:p:0",
+        "offset": "5"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 1,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "beforeinput:insertText": 5,
+      "caret": 6,
+      "keydown": 5,
+      "pointerdown": 1,
+      "viewport-resize": 19
+     }
+    },
+    {
+     "id": "image-undo",
+     "outcome": "pass",
+     "note": "One Undo, first try. Largest gap between typed letters was 117 ms.",
+     "check": {
+      "ok": true,
+      "detail": "Image restored; Undo depth 0, Redo depth 1."
+     },
+     "testerAgreesWithCheck": true,
+     "continued": true,
+     "after": {
+      "documentSha256": "ee433bbdf9584ecae2c80f81ab98834f2855376c8bb10a8b6ef857d64645828c",
+      "selection": {
+       "block": "img",
+       "kind": "node"
+      },
+      "undoDepth": 0,
+      "redoDepth": 1,
+      "caretInView": false
+     },
+     "events": {
+      "caret": 1,
+      "pointerdown": 1,
+      "viewport-resize": 2
+     }
+    },
+    {
+     "id": "gap-typing",
+     "outcome": "pass",
+     "note": "First try, one tap placed the blinking gap bar, no helper.",
+     "check": {
+      "ok": true,
+      "detail": "Inserted \"between\" at the gap."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "2cc2d083c3056255d6f698e441656784fc887daa8dd11f6bef4b08b746e1f107",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "br:3842821c-7903-45c4-8fdc-24f576ed3101:p:0",
+        "offset": "7"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "br:3842821c-7903-45c4-8fdc-24f576ed3101:p:0",
+        "offset": "7"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 1,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "beforeinput:insertText": 7,
+      "caret": 7,
+      "keydown": 7,
+      "pointerdown": 1,
+      "viewport-resize": 50
+     }
+    },
+    {
+     "id": "paste",
+     "outcome": "skip",
+     "note": "Not repeated on rc.3; see the rc.2 result of 2026-12-30",
+     "events": {
+      "viewport-resize": 2
+     }
+    },
+    {
+     "id": "toolbar-bold",
+     "outcome": "pass",
+     "note": "First try. Word selected by double-tap, toolbar in view, selection kept after Bold.",
+     "check": {
+      "ok": true,
+      "detail": "Bold: \"bold\"."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "da5ebbf1f290160caa729ef85b5665f5481bdab67e5b1daee4e6e7e96e4c4225",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "toolbar",
+        "offset": "15"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "toolbar",
+        "offset": "19"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 1,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "caret": 3,
+      "contextmenu": 1,
+      "pointerdown": 3,
+      "viewport-resize": 26
+     }
+    },
+    {
+     "id": "undo-redo",
+     "outcome": "skip",
+     "note": "Not repeated on rc.3; see the rc.2 result of 2026-12-30",
+     "events": {
+      "viewport-resize": 2
+     }
+    },
+    {
+     "id": "block-drag",
+     "outcome": "pass",
+     "note": "First drag, keyboard closed, handle held 800 ms. Blue drop line showed below Anchor paragraph. The page did not scroll.",
+     "check": {
+      "ok": true,
+      "detail": "\"Move me\" is now block 9, after the anchor."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "c67b236f50754f99fe6c7fa9d74633c852e4db9aa1c48039ad019a4269f1ed67",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "move",
+        "offset": "3"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "move",
+        "offset": "3"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 1,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "caret": 2,
+      "pointerdown": 2,
+      "viewport-resize": 25
+     }
+    },
+    {
+     "id": "block-drag-undo",
+     "outcome": "pass",
+     "note": "One Undo, first try.",
+     "check": {
+      "ok": true,
+      "detail": "Order restored with one Undo."
+     },
+     "testerAgreesWithCheck": true,
+     "continued": true,
+     "after": {
+      "documentSha256": "ee433bbdf9584ecae2c80f81ab98834f2855376c8bb10a8b6ef857d64645828c",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "move",
+        "offset": "3"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "move",
+        "offset": "3"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 0,
+      "redoDepth": 1,
+      "caretInView": false
+     },
+     "events": {
+      "caret": 1,
+      "pointerdown": 1,
+      "viewport-resize": 2
+     }
+    },
+    {
+     "id": "zoom-scroll",
+     "outcome": "pass",
+     "note": "Extra: 7 swipes and 2 pinches starting on the image kept the caret, then one tap selected it. Restarted for the clean run: pinch to 2.6x, scroll and final tap correct. Gboard took the emulator pinch for a pen and showed its pen toolbar. Smoothness not judged.",
+     "check": {
+      "ok": true,
+      "detail": "Caret in the last line; nothing changed."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "ee433bbdf9584ecae2c80f81ab98834f2855376c8bb10a8b6ef857d64645828c",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "bottom",
+        "offset": "39"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "bottom",
+        "offset": "39"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 0,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "caret": 2,
+      "pointerdown": 14,
+      "viewport-resize": 42
+     }
+    },
+    {
+     "id": "keyboard-cover",
+     "outcome": "pass",
+     "note": "3 taps on lines low on the screen, keyboard closed first: each line ended just above the keyboard, every letter showed. Before these tries Gboard was stuck in pen mode from the emulator pinch and showed no docked keyboard, so the emulator was rebooted and the run resumed.",
+     "check": {
+      "ok": true,
+      "detail": "The caret stayed in the visible viewport while typing."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "4a43ddc7e8b1fc180bd3d9580fcfc6c8349106efe133f86246b7dc3c61bbba37",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "bottom",
+        "offset": "47"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "bottom",
+        "offset": "47"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 3,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "beforeinput:insertText": 8,
+      "caret": 9,
+      "keydown": 8,
+      "pointerdown": 1,
+      "viewport-resize": 21
+     }
+    }
+   ]
+  },
+  {
+   "profile": "ios",
+   "label": "iPhone 17 Simulator, iOS 26.5, Safari: owner decision 2026-12-24 (Simulator as proof)",
+   "tester": "Claude Code agent",
+   "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Mobile/15E148 Safari/604.1",
+   "toolbar": "compact",
+   "isSecureContext": true,
+   "viewport": {
+    "innerWidth": 402,
+    "innerHeight": 714,
+    "visualWidth": 402,
+    "visualHeight": 714,
+    "scale": 1
+   },
+   "build": {
+    "builtCommit": "7f1c2a2997ef52e7bc01fa6c76d08b98a20b7e22",
+    "builtDirty": false,
+    "bundleSha256": "165401c0b19696154248dbad5bbd7ad732b23543930429afe8a9d47c5c753504"
+   },
+   "startedAt": "2027-01-02T02:57:26.034Z",
+   "finishedAt": "2027-01-02T03:18:00.347Z",
+   "source": "target/rc-device-check/results/2027-01-02T03-18-06-174Z-ios-3d1989.json",
+   "pageErrors": [],
+   "counts": {
+    "pass": 11,
+    "fail": 0,
+    "note": 0,
+    "skip": 6,
+    "missing": 0
+   },
+   "steps": [
+    {
+     "id": "tap-caret",
+     "outcome": "pass",
+     "note": "Five taps, all readable, clear of toolbar and keyboard: two on the word middle, two on lines low on the screen, one on the line just under the toolbar. Scrolling away with the keyboard open (3 times) was not pulled back. IOS puts the caret at the edge of the word, as usual.",
+     "check": {
+      "ok": true,
+      "detail": "Caret at offset 17 of the first paragraph."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "ee433bbdf9584ecae2c80f81ab98834f2855376c8bb10a8b6ef857d64645828c",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "intro",
+        "offset": "17"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "intro",
+        "offset": "17"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 0,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "caret": 5,
+      "pointerdown": 11,
+      "viewport-resize": 136
+     }
+    },
+    {
+     "id": "long-press-handles",
+     "outcome": "pass",
+     "note": "Long-press with the keyboard closed and the page already in place: selected exactly the word, two handles, both of 2 times. With the keyboard already open, a long press only moves the caret (1 time). The end handle went into the next paragraph; several drags were needed because the tester missed the handle or stopped short.",
+     "check": {
+      "ok": true,
+      "detail": "Range from select:20 to type:9."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "ee433bbdf9584ecae2c80f81ab98834f2855376c8bb10a8b6ef857d64645828c",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "select",
+        "offset": "20"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "type",
+        "offset": "9"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 0,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "caret": 22,
+      "pointerdown": 11,
+      "viewport-resize": 109
+     }
+    },
+    {
+     "id": "typing-autocorrect",
+     "outcome": "pass",
+     "note": "First try, on-screen keys. Both words corrected once, one suggestion inserted once, caret at the end.",
+     "check": {
+      "ok": true,
+      "detail": "Typed \" I like the new editor for \"."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "1b15f6ad5675a44097bfa6c737589a4044bb7e17226c2f6feef95c859e6c4ce0",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "type",
+        "offset": "37"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "type",
+        "offset": "37"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 9,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "beforeinput:insertReplacementText": 3,
+      "beforeinput:insertText": 24,
+      "caret": 31,
+      "keydown": 22,
+      "pointerdown": 1,
+      "viewport-resize": 19
+     }
+    },
+    {
+     "id": "dictation",
+     "outcome": "skip",
+     "note": "Not repeated on rc.3; see the rc.2 result of 2026-12-30",
+     "events": {
+      "viewport-resize": 18
+     }
+    },
+    {
+     "id": "ime-japanese",
+     "outcome": "skip",
+     "note": "Not repeated on rc.3; see the rc.2 result of 2026-12-30",
+     "events": {
+      "viewport-resize": 18
+     }
+    },
+    {
+     "id": "ime-chinese",
+     "outcome": "skip",
+     "note": "Not repeated on rc.3; see the rc.2 result of 2026-12-30",
+     "events": {
+      "viewport-resize": 18
+     }
+    },
+    {
+     "id": "ime-korean",
+     "outcome": "skip",
+     "note": "Not repeated on rc.3; see the rc.2 result of 2026-12-30",
+     "events": {
+      "viewport-resize": 19
+     }
+    },
+    {
+     "id": "image-replace",
+     "outcome": "pass",
+     "note": "First try, no helper. One tap selected the image; on-screen keys replaced it.",
+     "check": {
+      "ok": true,
+      "detail": "Image replaced by \"Photo\"."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "b4a73947ab419c1f05d73c8ac563c41ea4dbc805125d0af41b54c5ea875fa7ed",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "br:2b7099a7-9412-4322-91c1-7847090c8803:p:0",
+        "offset": "5"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "br:2b7099a7-9412-4322-91c1-7847090c8803:p:0",
+        "offset": "5"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 1,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "beforeinput:insertText": 5,
+      "caret": 6,
+      "keydown": 5,
+      "pointerdown": 1,
+      "viewport-resize": 19
+     }
+    },
+    {
+     "id": "image-undo",
+     "outcome": "pass",
+     "note": "First try, one Undo.",
+     "check": {
+      "ok": true,
+      "detail": "Image restored; Undo depth 0, Redo depth 1."
+     },
+     "testerAgreesWithCheck": true,
+     "continued": true,
+     "after": {
+      "documentSha256": "ee433bbdf9584ecae2c80f81ab98834f2855376c8bb10a8b6ef857d64645828c",
+      "selection": {
+       "block": "img",
+       "kind": "node"
+      },
+      "undoDepth": 0,
+      "redoDepth": 1,
+      "caretInView": false
+     },
+     "events": {
+      "caret": 1,
+      "pointerdown": 1,
+      "viewport-resize": 20
+     }
+    },
+    {
+     "id": "gap-typing",
+     "outcome": "pass",
+     "note": "First try, no helper, one tap placed the blinking bar. Page scrolled first so the gap was clear of the keyboard.",
+     "check": {
+      "ok": true,
+      "detail": "Inserted \"Between\" at the gap."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "9afea4a38c2242fe4b4ab271da7086cdfd19e327a860aef08a29c3bf30dddadb",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "br:bd293a4f-cd18-4cd8-92f2-a39c282fdc36:p:0",
+        "offset": "7"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "br:bd293a4f-cd18-4cd8-92f2-a39c282fdc36:p:0",
+        "offset": "7"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 1,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "beforeinput:insertText": 7,
+      "caret": 7,
+      "keydown": 7,
+      "pointerdown": 1,
+      "viewport-resize": 20
+     }
+    },
+    {
+     "id": "paste",
+     "outcome": "skip",
+     "note": "Not repeated on rc.3; see the rc.2 result of 2026-12-30",
+     "events": {
+      "viewport-resize": 18
+     }
+    },
+    {
+     "id": "toolbar-bold",
+     "outcome": "pass",
+     "note": "Second try, step restarted. In try 1 the keyboard moved the page during the long press and the range grew to the whole document (known limit). The line was mid-screen and already clear of the keyboard. With everything selected, a tap on a visible line jumped the page to the last line, and two more taps did not clear the range. In try 2 the page was already in place: one word selected, one tap on Bold.",
+     "check": {
+      "ok": true,
+      "detail": "Bold: \"bold\"."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "da5ebbf1f290160caa729ef85b5665f5481bdab67e5b1daee4e6e7e96e4c4225",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "toolbar",
+        "offset": "15"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "toolbar",
+        "offset": "19"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 1,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "caret": 4,
+      "pointerdown": 4,
+      "viewport-resize": 19
+     }
+    },
+    {
+     "id": "undo-redo",
+     "outcome": "skip",
+     "note": "Not repeated on rc.3; see the rc.2 result of 2026-12-30",
+     "events": {
+      "viewport-resize": 17
+     }
+    },
+    {
+     "id": "block-drag",
+     "outcome": "pass",
+     "note": "First try, keyboard closed, handle held 850 ms. Blue drop line seen below Anchor paragraph; no text menu; the page did not scroll.",
+     "check": {
+      "ok": true,
+      "detail": "\"Move me\" is now block 9, after the anchor."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "c67b236f50754f99fe6c7fa9d74633c852e4db9aa1c48039ad019a4269f1ed67",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "move",
+        "offset": "23"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "move",
+        "offset": "23"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 1,
+      "redoDepth": 0,
+      "caretInView": false
+     },
+     "events": {
+      "caret": 2,
+      "pointerdown": 2,
+      "viewport-resize": 20
+     }
+    },
+    {
+     "id": "block-drag-undo",
+     "outcome": "pass",
+     "note": "First try, one Undo.",
+     "check": {
+      "ok": true,
+      "detail": "Order restored with one Undo."
+     },
+     "testerAgreesWithCheck": true,
+     "continued": true,
+     "after": {
+      "documentSha256": "ee433bbdf9584ecae2c80f81ab98834f2855376c8bb10a8b6ef857d64645828c",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "move",
+        "offset": "23"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "move",
+        "offset": "23"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 0,
+      "redoDepth": 1,
+      "caretInView": false
+     },
+     "events": {
+      "caret": 1,
+      "pointerdown": 1,
+      "viewport-resize": 18
+     }
+    },
+    {
+     "id": "zoom-scroll",
+     "outcome": "pass",
+     "note": "First try. 4 swipes and 2 pinches (to about 2x and back) starting on the image: caret kept every time, image not selected; then one tap selected it. Zoomed scroll through the filler lines and back, and the final tap, correct. Cosmetic: while zoomed in, the block drag handle is drawn over the pinned toolbar. Smoothness not judged.",
+     "check": {
+      "ok": true,
+      "detail": "Caret in the last line; nothing changed."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "ee433bbdf9584ecae2c80f81ab98834f2855376c8bb10a8b6ef857d64645828c",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "bottom",
+        "offset": "39"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "bottom",
+        "offset": "39"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 0,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "caret": 4,
+      "pointerdown": 17,
+      "viewport-resize": 188
+     }
+    },
+    {
+     "id": "keyboard-cover",
+     "outcome": "pass",
+     "note": "Five taps, all readable, clear of toolbar and keyboard: three on lines low on the screen, one just under the toolbar, one mid-screen. Every letter showed on the first typing try. Scrolling away (1 time) was not pulled back. Minor: one tap landed in the empty space below the last line; the caret went to the last line but the block drag handle stayed beside the block tapped before, also while typing. A tap on the line itself moved the handle.",
+     "check": {
+      "ok": true,
+      "detail": "The caret stayed in the visible viewport while typing."
+     },
+     "testerAgreesWithCheck": true,
+     "after": {
+      "documentSha256": "4a43ddc7e8b1fc180bd3d9580fcfc6c8349106efe133f86246b7dc3c61bbba37",
+      "selection": {
+       "anchor": {
+        "affinity": "after",
+        "block": "bottom",
+        "offset": "47"
+       },
+       "focus": {
+        "affinity": "after",
+        "block": "bottom",
+        "offset": "47"
+       },
+       "kind": "text"
+      },
+      "undoDepth": 2,
+      "redoDepth": 0,
+      "caretInView": true
+     },
+     "events": {
+      "beforeinput:insertText": 8,
+      "caret": 13,
+      "keydown": 8,
+      "pointerdown": 6,
+      "viewport-resize": 160
+     }
+    }
+   ]
+  }
+ ]
+}

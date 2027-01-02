@@ -12,8 +12,11 @@ The third V1 release candidate, attached to a GitHub pre-release like
 1.0.0-rc.2 and not published to npm. Every package, crate and version constant
 reports `1.0.0-rc.3`. The 1.0.0-rc.2 known limits still apply. One more, also
 present in 1.0.0-rc.2: on an iPhone, if the opening keyboard moves the page
-during a long press, the selection can grow and tapping other text may not clear
-it.
+during a long press, the selection can grow, once to the whole document, and
+tapping other text may not clear it or may jump to the end of the document.
+Typing then replaces everything selected. One more was found after the release,
+in code unchanged since 1.0.0-rc.2: after a tap in the empty space below the last
+line on a phone, the block drag handle stays beside the line you were on before.
 
 - Server: the documented `BreditorRelayWorkerFailuresRising` alert rule now
   evaluates when raster and mirror workers are both enabled. Copy the new rule
