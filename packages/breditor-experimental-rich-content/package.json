@@ -1,11 +1,11 @@
 {
   "name": "@breditor/experimental-rich-content",
-  "version": "1.0.0-rc.3",
+  "version": "1.0.0",
   "private": true,
   "description": "Opt-in Rust-backed rich content owner for Breditor tables, images and rich flow",
   "license": "MIT OR Apache-2.0",
   "type": "module",
-  "dependencies": {"@breditor/browser":"1.0.0-rc.3"},
+  "dependencies": {"@breditor/browser":"1.0.0"},
   "sideEffects": false,
   "main": "./index.js",
   "types": "./index.d.ts",

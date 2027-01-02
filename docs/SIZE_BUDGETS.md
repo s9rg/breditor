@@ -99,8 +99,7 @@ JavaScript measured 1,079,528 bytes; fresh React JavaScript measured 861,510
 raw / 224,536 gzip bytes (41 gzip bytes above alpha.22). Application gzip
 headroom was 464 bytes. Declarations and Wasm measurements were unchanged.
 
-Status: required release gate, verified for the unpublished
-`1.0.0-rc.3` session-recovery checkpoint.
+Status: required release gate, verified for the `1.0.0` session-recovery checkpoint.
 
 Alpha.22 retains every ceiling. Browser JavaScript measures 1,079,033 bytes
 and declarations 271,374 bytes. Fresh React JavaScript measures 861,364 raw /

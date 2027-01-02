@@ -1,12 +1,13 @@
-# Breditor editor candidate
+# Breditor editor
 
 A package-root integration for Breditor's original Rust rich editor. The default
 entry opens a local editor with headings, nested lists, tables, images and the
 standard inline controls. React and collaboration are separate entry points;
 local editing does not load a replication engine or require a relay.
 
-This is a private `1.0.0-rc.3` candidate, not a registry release or a frozen
-V1 API. The implementation still depends on the opt-in rich-content package.
+This is the `1.0.0` release, attached to the GitHub release and not published to
+a registry. Its JavaScript source API is frozen under the V1 API change policy. The
+implementation still depends on the opt-in rich-content package.
 Collaboration uses the separate `@breditor/collaboration` application package,
 with canonical Rust/browser source and a matching module without research probes.
 

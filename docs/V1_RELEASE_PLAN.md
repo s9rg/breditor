@@ -13,8 +13,8 @@ npm run check:v1   # fails until every feature row and gate passes
 
 ## Current state
 
-Source version `1.0.0-rc.3` is the third V1 release candidate, tagged from
-`main` like the first two. The target is feature parity with
+Source version `1.0.0` is the V1 release: the approved `1.0.0-rc.3` with only the
+version and release text changed. The target is feature parity with
 Tiptap 3.35 and CKEditor 5 v49.1 (see [catalog baseline](V1_CATALOG_BASELINE.md)).
 The [readiness ledger](v1-readiness.json) tracks 57 capability groups and 241
 catalog acceptance cases. `npm run audit:v1` reports the current feature counts
@@ -39,7 +39,8 @@ maps to at least one case.
   V1 build, after qualify run 53001904283, the
   [native Safari run](archive/qualification/2027-01-01-native-safari-webdriver-rc3.json)
   and the [phone checks](archive/qualification/2027-01-01-rc-device-check.json)
-  passed on it. Publishing 1.0.0 and the npm packages are separate decisions.
+  passed on it. The same day the owner approved publishing 1.0.0 as a full GitHub
+  release. npm publication is a separate decision.
 
 Each ledger row's `current` field says what holds now and its `acceptance`
 field says what closes it. `npm run audit:v1` lists every partial feature.

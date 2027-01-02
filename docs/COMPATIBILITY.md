@@ -422,8 +422,8 @@ and [default-package backup contract](SESSION_BACKUPS.md).
 The [V1 API change policy](API_CHANGE_POLICY.md) governs the frozen JavaScript
 source API. Each opt-in storage family has its own capacity and recovery limits.
 The [candidate checks](V1_CANDIDATE_CHECKS.md) exercise current recovery and
-installed consumers. Migration and support policy and qualification of the
-exact release candidate remain release gates.
+installed consumers. The migration and support policy and the qualification of
+the exact release candidate passed as V1 release gates.
 
 ### Current bounded lifetime
 
@@ -561,7 +561,7 @@ Recovered sessions can download another backup, including sensitive deleted hist
 See [Session backups](SESSION_BACKUPS.md).
 
 Status: active for the supported `0.1.x` base and `0.2.x` extension surfaces;
-the unpublished `1.0.0-rc.3` source checkpoint retains the explicitly
+the `1.0.0` source checkpoint retains the explicitly
 selected typed-profile, browser command, Session-V3, and closed safe-Link paths,
 uses process-local ABI 5, retains exact current-property observation and
 pristine hydration and the multi-extension Showcase profile, and adds the

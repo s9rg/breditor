@@ -1,15 +1,15 @@
-# Breditor collaboration application candidate
+# Breditor collaboration
 
-Optional shared editing for the original Breditor rich editor. This private
-`1.0.0-rc.3` package contains the browser coordinators and their matching
+Optional shared editing for the original Breditor rich editor. The
+`1.0.0` package contains the browser coordinators and their matching
 application-only Rust/Wasm module. It has no dependency on the experimental
 probe package and does not require a relay for local editing.
 
 Use `@breditor/editor/collaboration` for lazy initialization and the default
 standard profile, or use this lower-level package with an explicitly selected
 original shared V1 configuration or the separate structural V2 factories below.
-Install the exact matching candidate archives;
-there is no registry release or V1 API freeze yet.
+Install the exact matching archives from the same GitHub release;
+there is no registry release yet.
 
 ```js
 import init, * as wasm from '@breditor/collaboration/wasm';
@@ -134,7 +134,7 @@ phase flags grant no ownership. Invalid payload roles/uses and retained file
 MIME/size refuse before native execution. This is a distinct bounded format,
 not the earlier development overlay or a public-root export. Its fixed source
 and installed-consumer domains remain mandatory. Native history ceilings, room
-adoption/reconciliation, authenticated activation and V1 gates remain open. See
+adoption/reconciliation and authenticated activation remain open. See
 [repeatable local recovery](../../docs/FLAT_LOCAL_OPERATION_PARTICIPANT.md).
 
 A separate private incoming-source capture borrows the actual snapshot/flat
@@ -911,14 +911,13 @@ Reference relay creation is explicit too: `Room::create_structural_v2` or
 `create_standard_structural_v2` writes a distinct V2 seed record. The CLI equivalents
 are `init-v2` and `init-standard-v2`. Reopening follows the recorded seed policy;
 original seeds and original `create`/`init` remain V1-only. Clients verify the
-language/model/history binding before importing authenticated catchup. This
-candidate still needs the retained reliability and broader V1 release gates.
+language/model/history binding before importing authenticated catchup.
 
 Run `node scripts/check-editor-package.mjs` for clean local-only, shared-only and React SDK installs
 and production Vite pages. The application-network browser matrix uses the same
 strict assertions as the legacy installed matrix, but with this package's own
-runtime and coordinators. Native IME, accessibility, historical WebKit fault,
-performance budgets and public deployment remain separate qualification gates.
+runtime and coordinators. Native IME, accessibility, performance budgets and public
+deployment were qualified separately; see the V1 readiness ledger.
 
 ## Operational participant recovery
 

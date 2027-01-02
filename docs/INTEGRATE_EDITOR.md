@@ -1,25 +1,26 @@
-# Integrate the Breditor editor candidate
+# Integrate the Breditor editor
 
-Use the matching archive set from a single candidate build. The three local
+Use the matching archive set from a single release. The three local
 archives provide the production browser entry, its rich Wasm runtime and the
 SDK. Collaboration and React each add a separate import and dependency.
-The registry release and supported V1 API decisions are tracked in the
+The packages are not on npm. The V1 release gates and API decisions are in the
 [V1 readiness ledger](v1-readiness.json). The
 [candidate source API inventory](V1_SOURCE_API_CANDIDATE.md) records the
 installed browser and editor routes for that review.
 
-## Install from the candidate archives
+## Install from the release archives
 
 Start in your application or a new npm project. Set `archive_dir` to the
-directory containing the reviewed `1.0.0-rc.3` tarballs. Check each
-archive's SHA-256 against the matching candidate evidence.
+directory containing the `1.0.0` tarballs from the
+[GitHub release](https://github.com/s9rg/breditor/releases/tag/v1.0.0). Check each
+archive's SHA-256 against the release's `SHA256SUMS`.
 
 ```sh
 archive_dir=/absolute/path/to/candidate-archives
 npm install --ignore-scripts \
-  "$archive_dir/breditor-browser-1.0.0-rc.3.tgz" \
-  "$archive_dir/breditor-experimental-rich-content-1.0.0-rc.3.tgz" \
-  "$archive_dir/breditor-editor-1.0.0-rc.3.tgz"
+  "$archive_dir/breditor-browser-1.0.0.tgz" \
+  "$archive_dir/breditor-experimental-rich-content-1.0.0.tgz" \
+  "$archive_dir/breditor-editor-1.0.0.tgz"
 ```
 
 Keep the resulting lockfile with the application. For a connected install,
@@ -91,7 +92,7 @@ reopen, pass `initial: { kind: "checkpoint", checkpointJson }` and the same
 - **React editor** uses `@breditor/editor/react`. Use the React 19 peer and see
   the [installed SDK examples](../packages/breditor-editor/README.md).
 - **Shared editor** uses `@breditor/editor/collaboration` or its `/react` entry.
-  Install `breditor-collaboration-1.0.0-rc.3.tgz` from the same
+  Install `breditor-collaboration-1.0.0.tgz` from the same
   set. Use a compatible room and provision each writer independently.
 - **Static publishing** uses `@breditor/editor/static`. It renders canonical
   documents to HTML in a server or build process without starting an editor.
