@@ -80,7 +80,7 @@ dependencies = [
 
 [[package]]
 name = "breditor-collaboration"
-version = "1.0.0-rc.3"
+version = "1.0.0"
 dependencies = [
  "breditor-core",
  "loro",
@@ -94,7 +94,7 @@ dependencies = [
 
 [[package]]
 name = "breditor-core"
-version = "1.0.0-rc.3"
+version = "1.0.0"
 dependencies = [
  "regex-automata",
  "serde",

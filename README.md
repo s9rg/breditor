@@ -11,9 +11,11 @@ also contains deeper experimental Rust storage and replay research. The exact
 support boundary is in [Compatibility](docs/COMPATIBILITY.md), and release
 history is in the [Changelog](CHANGELOG.md).
 
-[Install and integrate the editor candidate](docs/INTEGRATE_EDITOR.md).
+[Install and integrate the editor](docs/INTEGRATE_EDITOR.md).
 
-The current source version is `1.0.0-rc.3`. Default browser/Wasm packages
+The current version is `1.0.0`, the first V1 release. Its packages are attached
+to the [GitHub release](https://github.com/s9rg/breditor/releases/tag/v1.0.0); they are
+not on npm. Default browser/Wasm packages
 provide the supported paragraph and typed inline-format profile described below.
 Separate private opt-in packages now implement headings and nested lists, rich
 tables, block raster images, exact local history, and full offline-capable shared
@@ -22,20 +24,19 @@ Existing default package, schema and ABI contracts are unchanged.
 
 The combined [rich content and collaboration implementation](docs/RICH_CONTENT_AND_COLLABORATION.md)
 has completed its functional goal, including real network and installed-archive
-tests. A private [editor SDK candidate](packages/breditor-editor/README.md) now
+tests. The [editor SDK](packages/breditor-editor/README.md) now
 provides local and durable shared vanilla/React entry points, keeping the
 collaboration and React module graphs optional.
 Both matching Wasm runtimes install from archives; consumers no longer need a
 repository build artifact. Shared Rust/browser source is now canonical in the
-optional [collaboration application candidate](packages/breditor-collaboration/README.md),
+optional [collaboration package](packages/breditor-collaboration/README.md),
 whose Wasm excludes research probes. Durable shutdown retains failed-save recovery
-instead of discarding the writer. Registry/API release strategy, everyday editing
-and interchange gaps, compatibility and reliability work remain. The [V1 release plan](docs/V1_RELEASE_PLAN.md) and
+instead of discarding the writer. The [V1 release plan](docs/V1_RELEASE_PLAN.md) and
 [capability audit](docs/v1-readiness.json) track feature parity with Tiptap and
-CKEditor, package promotion and explicit release gates. Run `npm run audit:v1`
-to inspect the remaining work; `npm run check:v1` fails while it remains open.
-The [current state](docs/V1_RELEASE_PLAN.md#current-state) lists the open
-gates and feature gaps; earlier dated rounds are in the
+CKEditor and the release gates, which all passed for `1.0.0`. Run
+`npm run audit:v1` to list them; `npm run check:v1` fails if one reopens.
+The [current state](docs/V1_RELEASE_PLAN.md#current-state) lists the
+evidence; earlier dated rounds are in the
 [archived release journal](docs/archive/V1_RELEASE_PLAN-journal-2026.md).
 [Rich language V4](docs/RICH_LANGUAGE_V4.md) is released alongside V1–V3 and holds
 the newest schema slices (list numbering, text language, image links, collapsible
@@ -69,8 +70,8 @@ The default React demo below remains a separate, narrower integration.
 Earlier [heading/flat-list beta evidence](docs/FEATURE_EXPANSION_BETA.md),
 [nested-list contracts](docs/NESTED_LISTS.md) and
 [structural-block boundaries](docs/STRUCTURAL_BLOCKS.md) retain their own
-artifact-specific qualification limits. No registry publication or V1 release
-is implied by these functional checkpoints.
+artifact-specific qualification limits. No registry publication is implied by
+these functional checkpoints.
 
 ## Run the browser demo
 

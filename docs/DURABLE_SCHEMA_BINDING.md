@@ -1,7 +1,6 @@
 # Durable schema binding contract
 
-Status: implemented in `0.2.0` and extended through the unpublished
-`1.0.0-rc.3` checkpoint. Wasm ABI 5 and the browser explicitly select
+Status: implemented in `0.2.0` and extended through the `1.0.0` checkpoint. Wasm ABI 5 and the browser explicitly select
 exact-base V1, Bootstrap-V1 profile V2, or Bootstrap-V2 profile V3 persistence.
 No path sniffs, silently converts, or falls back between record generations.
 

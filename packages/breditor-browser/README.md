@@ -21,7 +21,7 @@ all-or-nothing lifetime. A React Strict Mode reference lives in the repository's
 `examples/react` workspace, but the product API remains framework-neutral.
 
 The package root is the supported ESM entry point for the `0.1.x` base, the
-`0.2.0` extension surface, and the `1.0.0-rc.3` source checkpoint.
+`0.2.0` extension surface, and the `1.0.0` source checkpoint.
 Clean npm tarballs are install-, import-, type-check-, production-bundle-, and
 real-browser tested without workspace links.
 Declaration maps are intentionally omitted because the corresponding
@@ -199,7 +199,7 @@ existing generic paths; Rust production code, generated Wasm members, durable
 generations, and ABI 5 are unchanged. See the normative
 [text-size preset contract](../../docs/TEXT_SIZE_PRESETS.md).
 
-The unpublished `1.0.0-rc.3` source package adds explicit session-backup
+The `1.0.0` source package adds explicit session-backup
 startup through `initialSessionCheckpointJson`. It is mutually exclusive with
 `initialDocument` and `persistence`: Rust restores the explicitly selected
 generation without a document fallback or storage access. The preceding
@@ -221,7 +221,7 @@ This repository does not publish packages automatically. After a maintainer
 publishes the release, install the matching registry packages with:
 
 ```sh
-npm install @breditor/browser@1.0.0-rc.3 @breditor/wasm@1.0.0-rc.3
+npm install @breditor/browser@1.0.0 @breditor/wasm@1.0.0
 ```
 
 Initialize the matching `@breditor/wasm` package once, then pass connected,

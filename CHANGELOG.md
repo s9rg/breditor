@@ -6,6 +6,24 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+## 1.0.0 - 2027-01-02
+
+The first V1 release, attached to a full GitHub release and not published to npm.
+It is 1.0.0-rc.3 with only the version and release text changed: every package,
+crate and version constant reports `1.0.0`. The JavaScript source API follows
+docs/API_CHANGE_POLICY.md from here on.
+
+- Known limits: on an iPhone, if the opening keyboard moves the page during a
+  long press, the selection can grow, once to the whole document, and tapping
+  other text may not clear it or may jump to the end of the document. On phones,
+  after a tap in the empty space below the last line, the block drag handle stays
+  beside the line you were on before.
+- Not tested on real hardware or live accounts: macOS dictation and Windows IME
+  input use simulated events, phones were checked in the iOS Simulator and the
+  Android Emulator, and the CKBox, CKFinder 3 and Uploadcare image adapters use
+  mocked services. The German, French, Spanish, Ukrainian and Arabic translations
+  have not been reviewed by native speakers.
+
 ## 1.0.0-rc.3 - 2026-12-31
 
 The third V1 release candidate, attached to a GitHub pre-release like
