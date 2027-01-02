@@ -13,11 +13,11 @@ const loadSupplementalCases = () => (existsSync(catalogDir) ? readdirSync(catalo
   .filter(name => name.endsWith(".json"))
   .flatMap(name => JSON.parse(readFileSync(join(catalogDir, name), "utf8")).cases);
 
-test("the checked-in audit has resolvable sources and evidence without claiming readiness", () => {
+test("the checked-in audit has resolvable sources and evidence and reports the ledger state", () => {
   const audit = load();
   assert.equal(validateAudit(audit), audit);
   const result = summarizeAudit(audit);
-  assert.equal(result.ledgerComplete, false);
+  assert.equal(result.ledgerComplete, result.featureGaps.length === 0 && result.openGates.length === 0);
   assert.equal(result.testsExecuted, false);
   assert.equal(result.coverage, "grouped-audit-not-exhaustive");
   assert.equal(Object.values(result.counts).reduce((sum, value) => sum + value, 0), audit.features.length);
@@ -29,7 +29,6 @@ test("the checked-in audit has resolvable sources and evidence without claiming 
     result.featureGaps.map(row => row.id),
     audit.features.filter(row => row.status !== "implemented").map(row => row.id),
   );
-  assert.ok(result.openGates.some(row => row.id === "final-rc"));
 });
 
 test("the catalog defines versioned scenarios for the confirmed V1 scope", () => {
@@ -156,6 +155,7 @@ test("docs/qualification is frozen to the historical inputs that scripts still r
 test("complete feature labels cannot hide an open qualification gate", () => {
   const audit = load();
   for (const row of audit.features) row.status = "implemented";
+  audit.gates.find(row => row.id === "final-rc").status = "open";
   const result = summarizeAudit(audit);
   assert.equal(result.featureGaps.length, 0);
   assert.equal(result.ledgerComplete, false);
@@ -260,23 +260,24 @@ test("even a fully reviewed ledger explicitly does not execute behavioral tests"
   assert.equal(result.testsExecuted, false);
 });
 
-test("CLI is cwd-independent, read-only and machine readable; the readiness gate fails", () => {
+test("CLI is cwd-independent, read-only and machine readable; the readiness gate follows the ledger", () => {
   const script = join(repository, "scripts/check-v1-readiness.mjs");
   const before = readFileSync(auditPath, "utf8");
   const report = spawnSync(process.execPath, [script, "--json"], {cwd: "/tmp", encoding: "utf8"});
   assert.equal(report.status, 0, report.stderr);
   const summary = JSON.parse(report.stdout);
-  assert.equal(summary.ledgerComplete, false);
+  const complete = summary.featureGaps.length === 0 && summary.openGates.length === 0;
+  assert.equal(summary.ledgerComplete, complete);
   assert.equal(summary.catalogCasesDefined, loadCatalog().cases.length + loadSupplementalCases().length);
   const gate = spawnSync(process.execPath, [script, "--json", "--require-ready"], {cwd: "/tmp", encoding: "utf8"});
-  assert.equal(gate.status, 1, gate.stderr);
+  assert.equal(gate.status, complete ? 0 : 1, gate.stderr);
   assert.equal(JSON.parse(gate.stdout).testsExecuted, false);
   const preRc = spawnSync(process.execPath, [script, "--json", "--require-pre-rc"], {cwd: "/tmp", encoding: "utf8"});
-  // Passes only while final approval is the one open gate; the refusal itself is tested above on edited ledgers.
-  const onlyFinalOpen = summary.featureGaps.length === 0 && summary.openGates.length === 1 && summary.openGates[0].id === "final-rc";
-  assert.equal(preRc.status, onlyFinalOpen ? 0 : 1, preRc.stderr);
+  // Passes while at most final approval is open; the refusal itself is tested above on edited ledgers.
+  const preRcReady = summary.featureGaps.length === 0 && summary.openGates.every(row => row.id === "final-rc");
+  assert.equal(preRc.status, preRcReady ? 0 : 1, preRc.stderr);
   const preRcSummary = JSON.parse(preRc.stdout);
-  assert.equal(preRcSummary.preRcLedgerComplete, onlyFinalOpen);
+  assert.equal(preRcSummary.preRcLedgerComplete, preRcReady);
   assert.equal(preRcSummary.testsExecuted, false);
   assert.equal(readFileSync(auditPath, "utf8"), before);
 });

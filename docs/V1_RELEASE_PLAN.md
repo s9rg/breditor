@@ -20,12 +20,13 @@ The [readiness ledger](v1-readiness.json) tracks 57 capability groups and 241
 catalog acceptance cases. `npm run audit:v1` reports the current feature counts
 and qualification gates. Every Tiptap (93) and CKEditor 5 (160) catalog entry
 maps to at least one case.
-- **Gates passed (11 of 12):** `catalog-coverage`, `distribution`,
+- **Gates passed (12 of 12):** `catalog-coverage`, `distribution`,
   `dependency-and-license-review`, `integration-docs-and-support`,
   `release-ci`, `public-relay-hardening`, `compatibility`,
-  `accessibility-input-mobile`, `storage-lifecycle`, `browser-reliability` and
-  `performance-and-size`. The four before the last passed on qualify run
-  52350758506 on the 1.0.0-rc.2 commit, and
+  `accessibility-input-mobile`, `storage-lifecycle`, `browser-reliability`,
+  `performance-and-size` and `final-rc`. `compatibility`,
+  `accessibility-input-mobile`, `storage-lifecycle` and `browser-reliability`
+  passed on qualify run 52350758506 on the 1.0.0-rc.2 commit, and
   `browser-reliability` also on the
   [native Safari run](archive/qualification/2026-12-30-native-safari-webdriver-rc2.json)
   of that commit. The relay gate passed on the
@@ -34,10 +35,11 @@ maps to at least one case.
   [Apple M1 Pro run](archive/qualification/2026-12-31-m1-pro-four-peer-rc2.json)
   of the same version, within the
   [approved budgets](SIZE_BUDGETS.md#approved-v1-performance-budgets).
-- **Gates open (1 of 12):**
-  - `final-rc`: waits on every other gate and on the manual physical-device
-    and OS-input checks (Windows IME waived on 2026-12-23) listed under
-    [Known risks and manual checks](#known-risks-and-manual-checks).
+- **Final approval:** on 2027-01-01 the owner approved 1.0.0-rc.3 as the final
+  V1 build, after qualify run 53001904283, the
+  [native Safari run](archive/qualification/2027-01-01-native-safari-webdriver-rc3.json)
+  and the [phone checks](archive/qualification/2027-01-01-rc-device-check.json)
+  passed on it. Publishing 1.0.0 and the npm packages are separate decisions.
 
 Each ledger row's `current` field says what holds now and its `acceptance`
 field says what closes it. `npm run audit:v1` lists every partial feature.
@@ -250,6 +252,16 @@ Owner decision 2026-12-28:
   misses the first letter typed over a selected image or divider, so a tapped
   suggestion can leave that letter in front. Fixed in 1.0.0-rc.2: on iOS the key is
   now left to `beforeinput`, and the native range starts in an empty line.
+
+Owner decision 2027-01-01, with the approval of 1.0.0-rc.3:
+
+- **iPhone long press while the keyboard opens (known risk).** If the opening
+  keyboard moves the page during a long press, the selection can grow, once to
+  the whole document. Tapping other text may not clear it, or may jump to the
+  end of the document. Typing then replaces everything selected.
+- **Block drag handle after a tap below the last line (known risk).** On phones
+  the handle stays beside the line you were on before. In the one drag tried, it
+  moved the line it was drawn beside. Tapping the last line's text corrects it.
 
 ## How evidence is recorded
 
